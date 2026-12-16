@@ -16,6 +16,7 @@ import { avecDroitsServeur, anon } from "@/lib/server/db";
 import { erreur, json, versHttp } from "@/lib/server/http";
 import { consommerQuota, empreinteIp } from "@/lib/server/rate-limit";
 import { empreinteVisiteur, estRobot, verifierJeton } from "@/lib/server/vues";
+import { provientDuSite } from "@/lib/server/origine";
 
 export const runtime = "nodejs";
 
@@ -23,20 +24,6 @@ const schemaVue = z.object({
   jeton: z.string().regex(/^[0-9a-f]{64}$/),
   t: z.number().int().positive(),
 });
-
-/** Vrai si la requête vient d'une page de ce site (et non d'un autre site). */
-function provientDuSite(requete: Request): boolean {
-  const site = requete.headers.get("sec-fetch-site");
-  if (site) return site === "same-origin";
-  const origine = requete.headers.get("origin");
-  if (!origine) return false;
-  try {
-    return new URL(origine).host === new URL(requete.url).host
-      || new URL(origine).host === requete.headers.get("host");
-  } catch {
-    return false;
-  }
-}
 
 export async function POST(requete: Request, { params }: { params: Promise<{ slug: string }> }): Promise<Response> {
   try {

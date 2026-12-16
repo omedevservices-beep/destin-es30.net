@@ -12,6 +12,7 @@ import FilAriane from "@/components/FilAriane";
 import ArticleComments from "./ArticleComments";
 import CompteurVue from "./CompteurVue";
 import { jetonVue } from "@/lib/server/vues";
+import { jetonCommentaire } from "@/lib/server/commentaires";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -53,6 +54,8 @@ export default async function ArticlePage({ params }: Params) {
   const badge = article.badge || nomRubrique;
   // Jeton signé de lecture : la vue ne comptera qu'après 5 s sur cette page
   const vue = jetonVue(article.slug);
+  // Jeton du formulaire de commentaire (visiteurs sans compte : anti-robots)
+  const formulaire = jetonCommentaire(article.slug);
 
   // Données structurées schema.org NewsArticle (référencement Google Actualités)
   const base = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
@@ -173,7 +176,7 @@ export default async function ArticlePage({ params }: Params) {
         {/* ---- Commentaires : après la colonne latérale sur mobile (comme le modèle :
              partage puis rubriques), sous l'article dans la colonne principale sur ordinateur ---- */}
         <div className="min-w-0 lg:order-3 lg:col-start-2">
-          <ArticleComments slug={article.slug} initiaux={commentaires} />
+          <ArticleComments slug={article.slug} initiaux={commentaires} jeton={formulaire?.jeton ?? null} t={formulaire?.t ?? null} />
           {vue && <CompteurVue slug={article.slug} jeton={vue.jeton} t={vue.t} />}
         </div>
       </div>

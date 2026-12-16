@@ -89,6 +89,13 @@ export const schemaCommentaireCreer = z.object({
   article: z.string().regex(reSlug, "slug d'article invalide"),
   contenu: z.string().trim().min(2, "2 caractères minimum").max(2000, "2000 caractères maximum"),
   parent: z.string().uuid("identifiant de commentaire invalide").optional(),
+  // Visiteur sans compte : nom ou pseudonyme (ignoré pour un compte connecté)
+  nom: z.string().trim().min(2, "nom ou pseudonyme : 2 caractères minimum").max(60, "60 caractères maximum").optional(),
+  // Piège à robots : champ invisible, toujours vide chez un humain
+  site: z.string().max(200).optional(),
+  // Jeton signé délivré avec la page (preuve d'affichage + délai minimal)
+  jeton: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  t: z.number().int().positive().optional(),
 });
 
 export const schemaSignalement = z.object({
@@ -99,6 +106,8 @@ export const schemaModeration = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approuver") }),
   z.object({ action: z.literal("refuser"), motif: z.string().trim().min(3).max(500) }),
   z.object({ action: z.literal("masquer"), motif: z.string().trim().min(3).max(500) }),
+  // Correction du texte par la direction (l'original reste en base)
+  z.object({ action: z.literal("modifier"), contenu: z.string().trim().min(2, "2 caractères minimum").max(2000, "2000 caractères maximum") }),
 ]);
 
 /** Abonnements push (spec « Notifications push »). */

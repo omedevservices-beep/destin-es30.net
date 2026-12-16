@@ -11,7 +11,7 @@ export type Role =
 
 export type StatutArticle = "brouillon" | "en_relecture" | "publie" | "retire";
 export type TypeContenu = "fait" | "opinion" | "analyse";
-export type StatutCommentaire = "en_attente" | "approuve" | "refuse" | "signale";
+export type StatutCommentaire = "en_attente" | "approuve" | "refuse" | "signale" | "masque";
 
 export interface Profile {
   id: string;

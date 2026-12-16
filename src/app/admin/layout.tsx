@@ -10,7 +10,7 @@ import type { Session } from "@/lib/types";
 const NAV = [
   { href: "/admin", label: "Vue d’ensemble", icon: "▦", roles: ["directeur_general", "redacteur_en_chef", "journaliste", "moderateur"] },
   { href: "/admin/articles", label: "Articles", icon: "▤", roles: ["directeur_general", "redacteur_en_chef", "journaliste"] },
-  { href: "/admin/commentaires", label: "Commentaires", icon: "◌", roles: ["directeur_general", "redacteur_en_chef", "journaliste", "moderateur"] },
+  { href: "/admin/commentaires", label: "Gestion des commentaires", icon: "◌", roles: ["directeur_general", "redacteur_en_chef", "journaliste", "moderateur"] },
   { href: "/admin/messages", label: "Messagerie", icon: "✉", roles: ["directeur_general", "redacteur_en_chef"] },
   { href: "/admin/push", label: "Notifications", icon: "⌁", roles: ["directeur_general", "redacteur_en_chef"] },
   { href: "/admin/audit", label: "Journal d’audit", icon: "≡", roles: ["directeur_general", "redacteur_en_chef"] },
@@ -20,7 +20,7 @@ const NAV = [
 function titreDePage(pathname: string): string {
   if (pathname === "/admin") return "Vue d’ensemble";
   if (pathname.startsWith("/admin/articles")) return "Articles";
-  if (pathname.startsWith("/admin/commentaires")) return "Commentaires";
+  if (pathname.startsWith("/admin/commentaires")) return "Gestion des commentaires";
   if (pathname.startsWith("/admin/messages")) return "Messagerie";
   if (pathname.startsWith("/admin/push")) return "Notifications";
   if (pathname.startsWith("/admin/audit")) return "Journal d’audit";

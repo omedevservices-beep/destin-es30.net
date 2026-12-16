@@ -241,10 +241,11 @@ export async function diaposSlider(limite = 5): Promise<{ src?: string; alt: str
 export async function commentairesApprouves(slug: string): Promise<Commentaire[]> {
   const lignes = await anon((c) =>
     c.query<{ id: string; contenu: string; cree_le: Date; auteur: string }>(
-      `SELECT cm.id, cm.contenu, cm.cree_le, p.nom_complet AS auteur
+      // LEFT JOIN : un visiteur sans compte signe avec son pseudonyme
+      `SELECT cm.id, cm.contenu, cm.cree_le, coalesce(p.nom_complet, cm.auteur_nom, 'Lecteur') AS auteur
          FROM commentaires cm
          JOIN articles a ON a.id = cm.article_id
-         JOIN profiles p ON p.id = cm.auteur_id
+         LEFT JOIN profiles p ON p.id = cm.auteur_id
         WHERE a.slug = $1 AND cm.statut = 'approuve'
         ORDER BY cm.cree_le ASC
         LIMIT 100`,

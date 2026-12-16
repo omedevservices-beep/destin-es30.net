@@ -67,6 +67,7 @@ const AUTHENTICATED_ATTENDU = [
   "inviter_utilisateur(text,text,text)",
   "journaliser_clic(uuid,uuid)",
   "moderer_commentaire(uuid,text,text)",
+  "modifier_commentaire(uuid,text)", // 0027 : rôle direction vérifié dans la fonction
   "mon_role()",
   "noter_connexion()",
   "programmer_article(uuid,timestamp with time zone)",
@@ -78,6 +79,7 @@ const AUTHENTICATED_ATTENDU = [
   "renvoyer_en_brouillon(uuid,text)",
   "retirer_article(uuid,text)",
   "signaler_commentaire(uuid,text)",
+  "supprimer_commentaire(uuid,text)", // 0027 : rôle direction vérifié dans la fonction
   "soumettre_en_relecture(uuid)",
   "stats_tableau_bord()",
   "statut_commentaire_a_insertion()",
