@@ -149,8 +149,8 @@ describe("API push — clic + cron de la file", () => {
 
     const rows = await superQ<{ clics: number }>(DB, `SELECT clics FROM push_envois WHERE id = $1`, [envoi]);
     expect(rows[0].clics).toBe(1);
-    // le lien de l'envoi est ouvert sur CE site, quel que soit son domaine d'origine
-    expect(new URL(rep.headers.get("location")!).origin).toBe("http://test.local");
+    // redirection relative : le lien s'ouvre sur CE site, quel que soit son domaine d'origine
+    expect(rep.headers.get("location")).toBe("/article/test-push");
   });
 
   it("clic : un lien extérieur en base ne redirige jamais hors du site", async () => {
@@ -164,9 +164,8 @@ describe("API push — clic + cron de la file", () => {
     )[0].id;
     const rep = await clicGET(requete("GET", `/api/push/clic?envoi=${piege}`));
     expect(rep.status).toBe(302);
-    const location = new URL(rep.headers.get("location")!);
-    expect(location.origin).toBe("http://test.local");
-    expect(location.pathname).toBe("/hameconnage");
+    // chemin relatif seul : impossible de sortir du site
+    expect(rep.headers.get("location")).toBe("/hameconnage");
 
     // paramètres invalides →400
     expect((await clicGET(requete("GET", "/api/push/clic?envoi=pas-un-uuid"))).status).toBe(400);

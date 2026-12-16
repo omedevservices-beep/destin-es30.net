@@ -371,6 +371,18 @@ try {
     await p.screenshot({ path: path.join(CAPTURES, `formulaire-${nom}.png`) });
     await p.close();
   }
+
+  // ===================================================================
+  titre("8. Clic sur une alerte (notification push)");
+  // Envois fictifs : lien enregistré avec une autre adresse, et lien piégé
+  const [envoi] = await q(`INSERT INTO push_envois (rubrique, titre, chapo_140, lien, urgent, statut)
+    VALUES ('politique', 'Alerte fictive', 'Chapô fictif pour tester le clic.', $1, false, 'envoye') RETURNING id`, [`http://localhost:3000/article/${slug}`]);
+  const clic = await fetch(`${BASE}/api/push/clic?envoi=${envoi.id}`, { redirect: "manual" });
+  verifier("Clic : redirection relative vers l'article", clic.status === 302 && clic.headers.get("location") === `/article/${slug}`, clic.headers.get("location") ?? "");
+  const [piege] = await q(`INSERT INTO push_envois (rubrique, titre, chapo_140, lien, urgent, statut)
+    VALUES ('politique', 'Alerte piégée', 'Chapô fictif avec lien extérieur.', 'https://evil.example/piege', false, 'envoye') RETURNING id`);
+  const clicPiege = await fetch(`${BASE}/api/push/clic?envoi=${piege.id}`, { redirect: "manual" });
+  verifier("Lien extérieur en base : jamais de sortie du site", clicPiege.headers.get("location") === "/piege", clicPiege.headers.get("location") ?? "");
 } catch (e) {
   verifier("Recette exécutée jusqu'au bout", false, e.message);
 } finally {

@@ -30,9 +30,12 @@ export async function GET(requete: Request): Promise<Response> {
     // CE site : un lien enregistré avec une ancienne adresse (localhost,
     // autre nom de domaine) mène quand même au bon article, et un lien
     // extérieur glissé en base ne peut pas servir de redirection ouverte.
-    const cible = new URL(lien, requete.url);
+    // Redirection RELATIVE (« /article/… ») : derrière l'hébergeur, l'adresse
+    // vue par le serveur est interne (0.0.0.0:10000) ; le navigateur, lui,
+    // complète le chemin avec la vraie adresse du site.
+    const cible = new URL(lien, "http://site.invalide");
     const chemin = cible.pathname.startsWith("/") && !cible.pathname.startsWith("//") ? cible.pathname : "/";
-    return Response.redirect(new URL(chemin + cible.search, requete.url), 302);
+    return new Response(null, { status: 302, headers: { location: chemin + cible.search, "cache-control": "no-store" } });
   } catch (e) {
     // Une redirection d'erreur en JSON : le navigateur affichera le message.
     const reponse = versHttp(e);
