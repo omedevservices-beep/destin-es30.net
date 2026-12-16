@@ -1,0 +1,289 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   DESTINÉES30.NET — jetons de design (cahier de charges, partie E)
+   ============================================================ */
+/* Palette extraite des visuels de public/Assets/hero (drapeau congolais).
+   Mêmes valeurs que tailwind.config.ts. Contrastes WCAG AA vérifiés :
+   blanc/marine 16,67 · blanc/rouge 5,92 · bleu roi/blanc 6,75 ·
+   marine/jaune 10,69 · gris/blanc 5,96 · encre/blanc 16,41. */
+:root {
+  --brand: #cb0205;            /* rouge : badges, boutons d'action */
+  --brand-dark: #a30204;       /* rouge foncé : survols */
+  --brand-blue: #0151d2;       /* bleu roi : liens, accents */
+  --gold: #f6cb09;             /* jaune : filets, soulignements */
+  --marine: #011854;           /* bleu nuit : navigation, pied de page */
+  --marine-hover: #012a7a;     /* survols sur fond marine */
+  --marine-clair: #c9d6ee;     /* texte secondaire sur marine */
+  --ciel: #5cb1f7;             /* décor sur fond marine */
+  --ink: #1a1f2e;              /* texte courant */
+  --muted: #5b6475;            /* texte secondaire */
+  --line: #dbe2ee;             /* filets */
+  --bg: #ffffff;
+  --bg-soft: #f3f6fb;          /* fond des encadrés */
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+/* Focus clavier toujours visible (WCAG 2.4.7) */
+:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+
+body {
+  font-family: var(--font-sans), system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  font-size: 16px;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .display { font-family: var(--font-display), 'Arial Black', Impact, sans-serif; font-weight: 400; letter-spacing: 0; }
+
+  /* Boutons de partage */
+  .btn-sm {
+    @apply inline-flex items-center gap-1.5 text-[13.5px] font-medium px-3.5 py-1.5 rounded cursor-pointer border border-transparent transition-all duration-200;
+  }
+  .btn-sm:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 4px 10px rgba(0,0,0,.15); }
+
+  /* Badge de rubrique */
+  .cat-tag {
+    @apply inline-block text-white bg-brand px-[7px] py-[3px] text-[12.5px] font-bold uppercase tracking-wider transition-colors;
+  }
+  .cat-tag:hover { background: var(--brand-dark); }
+
+  /* Carte d'article (sidebar) */
+  .block-21 { @apply flex gap-3.5 mb-5; }
+  .block-21 .thumb { @apply w-20 h-20 shrink-0 bg-[#e9ecef] overflow-hidden; }
+  .block-21 .thumb img { @apply w-full h-full object-cover transition-transform duration-500; }
+  .block-21:hover .thumb img { transform: scale(1.12); }
+}
+
+/* ---------- Ticker « A la une » (dans la colonne principale) ---------- */
+.news-ticker {
+  display: flex; align-items: stretch; background: #fff;
+  border: 1px solid var(--line); height: 34px; overflow: hidden; margin-bottom: 1rem;
+}
+.news-ticker .label {
+  background: var(--marine); color: #fff; font-weight: 700; text-transform: uppercase; border-bottom: 3px solid var(--gold);
+  font-size: 12.5px; letter-spacing: .5px; padding: 0 14px;
+  display: flex; align-items: center; white-space: nowrap; flex-shrink: 0;
+  animation: label-pulse 2.5s ease-in-out infinite;
+}
+.ticker { overflow: hidden; position: relative; flex: 1; background: #fff; display: flex; align-items: center; }
+.ticker__move { display: inline-block; white-space: nowrap; animation: ticker 70s linear infinite; will-change: transform; }
+.ticker:hover .ticker__move { animation-play-state: paused; }
+.ticker__item { display: inline-block; margin-right: 50px; font-size: 13.5px; font-weight: 500; color: var(--ink); }
+.ticker__item::before { content: "▸"; color: var(--brand); margin-right: 8px; }
+
+/* ---------- Slider ---------- */
+.slider {
+  position: relative; aspect-ratio: 16 / 9; overflow: hidden;
+  background: linear-gradient(135deg, var(--marine), var(--brand-blue));
+}
+.slide { position: absolute; inset: 0; opacity: 0; transition: opacity .9s ease; }
+.slide.active { opacity: 1; }
+.slide img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; animation: none; }
+
+/* Photos d'articles recadrées (cartes, à la une, page article) : ancrage vers le haut,
+   pour qu'un portrait garde la tête dans le cadre au lieu d'être coupé au front. */
+.photo-article { object-position: 50% 20%; }
+
+/* Flèches et points du carrousel. Ces règles étaient dans un bloc styled-jsx, injecté
+   seulement par le JavaScript : flèches et points sautaient au chargement (CLS 0,185). */
+.hero-wrap .arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.25s, background 0.2s;
+}
+.hero-wrap {
+  position: relative;
+}
+.hero-wrap:hover .arrow,
+.hero-wrap .arrow:focus-visible {
+  opacity: 1; /* flèches visibles aussi au clavier */
+}
+.hero-wrap .arrow:hover {
+  background: var(--brand);
+}
+.hero-wrap .prev {
+  left: 12px;
+}
+.hero-wrap .next {
+  right: 12px;
+}
+.hero-wrap .dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 10px;
+}
+.hero-wrap .dots button {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--muted); /* contrôle visible : ≥ 3:1 sur blanc */
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.2s, transform 0.2s;
+}
+.hero-wrap .dots button.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  transform: scale(1.25);
+}
+
+/* Boutons « pilule » du partage d'article (même raison : plus de saut au chargement). */
+.pilule {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  padding: 7px 16px;
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: transform 0.2s, filter 0.2s;
+}
+.pilule-contour {
+  border-color: var(--muted); /* contour visible du bouton « Copier le lien » */
+}
+.pilule:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+.btn-fb { background: #1b4fb5; }   /* 7,41:1 */
+.btn-x { background: #000; }       /* 21:1 */
+.btn-li { background: #0a66c2; }   /* 5,69:1 */
+.btn-wa { background: #0b7a3e; }   /* 5,43:1 */
+.btn-mail { background: #011854; } /* 16,67:1 (marine) */
+
+/* ---------- Titres éditoriaux (police d'affichage auto-hébergée) ---------- */
+.titre-une { font-family: var(--font-display), 'Arial Black', sans-serif; font-weight: 400; line-height: 1.2; color: var(--ink); }
+
+/* ---------- Extrait de l'article à la une : fondu en bas ---------- */
+.post-extrait { max-height: 200px; overflow: hidden; position: relative; }
+.post-extrait::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 60px;
+  background: linear-gradient(transparent, #fff);
+}
+
+/* ---------- Sidebar (sidebar-box / categories) ---------- */
+.sidebar-box { margin-bottom: 36px; font-size: 17px; }
+.sidebar-box:last-child { margin-bottom: 0; } /* pas de vide avant le bloc suivant */
+.sidebar-box > h2 { font-size: 22px; font-weight: 700; color: var(--marine); margin-bottom: 18px; padding-bottom: 8px; border-bottom: 3px solid var(--gold); }
+.categories li { position: relative; list-style: none; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.categories li:last-child { margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
+.categories li a { display: block; color: var(--ink); transition: color .2s, padding .2s; }
+.categories li a:hover { color: var(--brand); padding-left: 6px; }
+.categories li a span { position: absolute; right: 0; top: 0; color: var(--muted); }
+
+/* ---------- Pagination ---------- */
+.pagination { display: flex; flex-wrap: wrap; justify-content: center; list-style: none; }
+.pagination .page-link {
+  display: block; min-width: 40px; padding: 6px 12px; text-align: center; margin-left: -1px;
+  border: 1px solid var(--line); background: #fff; color: var(--brand); font-size: 15px;
+  cursor: pointer; transition: all .2s ease;
+}
+.pagination li:first-child .page-link { border-radius: 6px 0 0 6px; }
+.pagination li:last-child .page-link { border-radius: 0 6px 6px 0; }
+.pagination .page-link:hover { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; }
+.pagination .active .page-link { background: var(--brand); border-color: var(--brand); color: #fff; }
+.pagination .disabled .page-link { color: var(--muted); background: var(--bg-soft); cursor: default; }
+
+/* ---------- Keyframes (ticker / slider / label) ---------- */
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes kenburns { from { transform: scale(1.06); } to { transform: scale(1); } }
+@keyframes label-pulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
+
+/* ---------- Barre de navigation (fond marine) : animations ---------- */
+.navbar-principale {
+  position: relative;
+  background-image: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.22) 50%, transparent 58%);
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+  background-position: -150% 0;
+  animation: nav-shine 1.6s ease-out .4s both;
+}
+@keyframes nav-shine { from { background-position: -150% 0; } to { background-position: 150% 0; } }
+.navbar-principale li a { animation: nav-in .55s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes nav-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ---------- Offcanvas mobile : entrée en cascade ---------- */
+.offcanvas.open .oc-link { animation: oc-in .45s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes oc-in { from { opacity: 0; transform: translateX(-26px); } to { opacity: 1; transform: translateX(0); } }
+
+/* ---------- Révélation au scroll (style AOS) ---------- */
+.reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s ease, transform .7s ease; }
+.reveal.visible { opacity: 1; transform: translateY(0); }
+
+/* ---------- Images : fondu + repli ---------- */
+img.fade-img { opacity: 0; transition: opacity .6s ease; }
+img.fade-img.loaded { opacity: 1; }
+
+/* ---------- Offcanvas mobile ---------- */
+.offcanvas {
+  position: fixed; top: 0; left: 0; height: 100dvh; width: 82%; max-width: 360px; z-index: 1050;
+  background: var(--marine); transform: translateX(-105%); transition: transform .35s cubic-bezier(.4,0,.2,1); overflow-y: auto;
+}
+.offcanvas.open { transform: translateX(0); }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 1040; opacity: 0; pointer-events: none; transition: opacity .3s; }
+.overlay.show { opacity: 1; pointer-events: auto; }
+
+/* ---------- Retour en haut ---------- */
+.back-top {
+  position: fixed; right: 22px; bottom: 22px; z-index: 1020; width: 46px; height: 46px; border-radius: 50%;
+  background: var(--brand); color: #fff; border: none; cursor: pointer; font-size: 20px;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; visibility: hidden; transform: translateY(14px);
+  transition: opacity .3s, transform .3s, visibility .3s, background .2s;
+  box-shadow: 0 6px 16px rgba(1,24,84,.35);
+}
+.back-top.show { opacity: 1; visibility: visible; transform: translateY(0); }
+.back-top:hover { background: var(--brand-dark); transform: translateY(-4px); }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 30px; transform: translate(-50%, 80px); z-index: 1060;
+  background: var(--marine); color: #fff; padding: 12px 24px; border-radius: 30px;
+  font-size: 14.5px; font-weight: 500; box-shadow: 0 4px 18px rgba(0,0,0,.08);
+  opacity: 0; transition: transform .35s, opacity .35s; pointer-events: none;
+}
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+/* ---------- Navbar (mobile scroll masqué) ---------- */
+.scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.scroll-x::-webkit-scrollbar { display: none; }
+
+@keyframes admin-drawer-in {
+  from { transform: translateX(18px); opacity: .7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* ---------- Accessibilité : mouvements réduits ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ticker__move { animation: none; }
+  .slide img { animation: none; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .navbar-principale, .navbar-principale li a, .offcanvas.open .oc-link, .news-ticker .label { animation: none; }
+  html { scroll-behavior: auto; }
+}

@@ -1,0 +1,178 @@
+# =====================================================================
+# Sauvegarde de production DESTINÉES30.NET — quotidienne.
+# pg_dump + export du bucket « medias », CHIFFREMENT age avant tout
+# téléversement, stockage EXTERNE S3 compatible (R2/B2/Wasabi/AWS —
+# hors du projet Supabase) + artefact GitHub, RÉTENTION30 JOURS.
+# Aucun pg_dump depuis l'application (Vercel) : la sauvegarde vit ici.
+#
+# Garanties (revue v2, point3) :
+#   · setup-node + npm ci (backup-medias.mjs tourne avec ses dépendances)
+#   · contrôle pg_dump ↔ version du serveur Supabase avant dump
+#   · un échec de l'export médias NE PERD PAS le dump (étape
+#     continue-on-error + téléversement conditionné sur STAMP) mais le
+#     job reste EN ÉCHEC (étape dédiée + alerte)
+#   · pg_dump SANS l'option qui supprime les privilèges (GRANT/REVOKE
+#     conservés à la restauration)
+#
+# Secrets requis (Settings → Secrets → Actions) :
+#   DATABASE_URL            chaîne PostgreSQL (session pooler)
+#   NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY
+#   BACKUP_AGE_PUBKEY       clé publique age (age1...)
+#   S3_ENDPOINT_URL         endpoint S3 hors Supabase (R2/B2/Wasabi/AWS)
+#   S3_BUCKET               bucket cible
+#   S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY / S3_REGION (optionnel)
+#   SLACK_WEBHOOK_URL       optionnel : alerte Slack
+# =====================================================================
+name: sauvegarde-quotidienne
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  sauvegarder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Connexion sslmode=verify-full : autorité racine Supabase versionnée
+      # dans le dépôt (sans elle, psql/pg_dump refusent la connexion).
+      PGSSLROOTCERT: ${{ github.workspace }}/certs/prod-ca-2021.crt
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Dépendances npm (backup-medias.mjs)
+        run: npm ci
+
+      # Le serveur Supabase est en PostgreSQL 17 : le client d'Ubuntu (16)
+      # ne peut pas le sauvegarder → client 17 depuis le dépôt officiel PGDG.
+      - name: Installer pg_dump 17 et age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Vérifier pg_dump ↔ version du serveur Supabase
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          SERVEUR="$(psql "$DATABASE_URL" -tAc 'SHOW server_version')"
+          MAJ_SERVEUR="$(echo "$SERVEUR" | grep -oE '^[0-9]+')"
+          MAJ_DUMP="$(pg_dump --version | grep -oE '[0-9]+' | head -1)"
+          echo "pg_dump majeur=$MAJ_DUMP — serveur Supabase majeur=$MAJ_SERVEUR ($SERVEUR)"
+          if [ "$MAJ_DUMP" -lt "$MAJ_SERVEUR" ]; then
+            echo "::error::pg_dump ($MAJ_DUMP) plus ancien que le serveur ($SERVEUR) : dump impossible. Installer postgresql-client-$MAJ_SERVEUR (dépôt PGDG) et relancer."
+            exit 1
+          fi
+
+      - name: Sauvegarde de la base (pg_dump chiffré)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_AGE_PUBKEY: ${{ secrets.BACKUP_AGE_PUBKEY }}
+        run: |
+          set -euo pipefail
+          STAMP="$(date +%Y%m%d-%H%M%S)"
+          # public (données) + auth (comptes) ; storage si présent (objets)
+          SCHEMAS=(-n public -n auth)
+          if psql "$DATABASE_URL" -tAc "SELECT 1 FROM pg_namespace WHERE nspname = 'storage'" | grep -q 1; then
+            SCHEMAS+=(-n storage)
+          fi
+          # Les GRANT/REVOKE doivent survivre à la restauration.
+          pg_dump --dbname="$DATABASE_URL" --format=custom --no-owner \
+            "${SCHEMAS[@]}" -f "destinees30-$STAMP.dump"
+          # Contrôle d'intégrité : le fichier doit être lisible par pg_restore
+          # et contenir les tables clés, sinon la sauvegarde est en ÉCHEC.
+          LISTE="$(pg_restore --list "destinees30-$STAMP.dump")"
+          for T in articles profiles rubriques settings; do
+            # here-string (pas de tube) : avec pipefail, « echo | grep -q » échoue à tort (SIGPIPE)
+            grep -q "TABLE DATA public $T " <<< "$LISTE" || { echo "::error::Table $T absente du dump"; exit 1; }
+          done
+          echo "Dump vérifié : $(grep -c 'TABLE DATA' <<< "$LISTE") tables de données."
+          age -r "$BACKUP_AGE_PUBKEY" -o "destinees30-$STAMP.dump.age" "destinees30-$STAMP.dump"
+          shred -u "destinees30-$STAMP.dump"   # clair jamais sur le disque du runner
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+
+      - name: Export du bucket medias (chiffré)
+        id: medias
+        continue-on-error: true   # un échec médias ne doit pas perdre le dump
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_AGE_PUBKEY: ${{ secrets.BACKUP_AGE_PUBKEY }}
+        run: |
+          set -euo pipefail
+          node scripts/backup-medias.mjs export "media-bucket-$STAMP"
+          tar -czf "media-bucket-$STAMP.tar.gz" "media-bucket-$STAMP"
+          age -r "$BACKUP_AGE_PUBKEY" -o "media-bucket-$STAMP.tar.gz.age" "media-bucket-$STAMP.tar.gz"
+          shred -u "media-bucket-$STAMP.tar.gz"
+          rm -rf "media-bucket-$STAMP"
+
+      - name: Téléversement vers le stockage externe S3 (hors projet Supabase)
+        if: env.STAMP != ''   # dump produit, même si l'étape médias a échoué
+        env:
+          S3_ENDPOINT_URL: ${{ secrets.S3_ENDPOINT_URL }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_REGION: ${{ secrets.S3_REGION }}
+        run: |
+          set -euo pipefail
+          if [ -z "${S3_BUCKET:-}" ]; then
+            echo "Stockage S3 non configuré — artefact GitHub uniquement."
+            exit 0
+          fi
+          export AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="${S3_REGION:-us-east-1}"
+          for F in "destinees30-$STAMP.dump.age" "media-bucket-$STAMP.tar.gz.age"; do
+            if [ ! -f "$F" ]; then
+              echo "Absent (étape en échec) : $F — le reste est téléversé."
+              continue
+            fi
+            aws s3 cp --endpoint-url "$S3_ENDPOINT_URL" "$F" "s3://$S3_BUCKET/$F"
+          done
+
+      - name: Artefact (rétention30 jours)
+        if: env.STAMP != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sauvegardes-${{ env.STAMP }}
+          path: |
+            *.dump.age
+            *.tar.gz.age
+          retention-days: 30
+          if-no-files-found: error
+
+      # Le dump est conservé ci-dessus, mais un échec médias reste un
+      # ÉCHEC du job (jamais de sauvegarde « verte » incomplète).
+      - name: Échec de l'export médias → le job échoue
+        if: steps.medias.outcome == 'failure'
+        run: |
+          echo "::error::Échec de l'export des médias — dump conservé (S3 + artefact), sauvegarde INCOMPLÈTE."
+          exit 1
+
+      # Alerte si une étape précédente a échoué (dump, upload, médias…)
+      - name: Alerte en cas d'échec de sauvegarde
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          echo "::error::ÉCHEC de la sauvegarde quotidienne DESTINÉES30 — intervenir."
+          if [ -n "${SLACK_WEBHOOK_URL:-}" ]; then
+            curl -sfS -X POST -H 'Content-type: application/json' \
+              --data '{"text":"🚨 DESTINÉES30 : sauvegarde quotidienne ÉCHOUÉE — ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"}' \
+              "$SLACK_WEBHOOK_URL" || true
+          fi

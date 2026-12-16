@@ -1,0 +1,15 @@
+-- =====================================================================
+-- 0024 — CORRECTIF DE SÉCURITÉ : le compteur anti-abus n'est plus
+--   appelable depuis l'API publique de Supabase.
+--
+--   Avant : consommer_quota(route, empreinte, max, minutes) était
+--   exécutable par anon/authenticated via /rest/v1/rpc avec la clé
+--   publique du site. Un attaquant pouvait choisir lui-même la limite,
+--   remplir la table rate_limits, ou épuiser le quota d'une autre
+--   empreinte (bloquer la connexion de quelqu'un).
+--   Après : seul le serveur (rôle propriétaire) l'appelle ; les fonctions
+--   SECURITY DEFINER qui l'utilisent en interne (deposer_commentaire,
+--   incrementer_vue) continuent de fonctionner avec les droits du
+--   propriétaire.
+-- =====================================================================
+REVOKE EXECUTE ON FUNCTION public.consommer_quota(text, text, integer, integer) FROM PUBLIC, anon, authenticated;

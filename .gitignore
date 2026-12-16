@@ -1,0 +1,36 @@
+# Dépendances et build
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Environnement et secrets — JAMAIS versionnés
+.env
+.env.*
+!.env.example
+
+# Données locales et sauvegardes
+.pg-local/
+backups/
+backups-e2e/
+*.dump
+*.dump.age
+media-*/
+media-bucket*/
+# Médias téléversés en développement (stockage local, jamais versionnés)
+public/uploads/
+
+# Résultats de tests
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Divers
+.DS_Store
+*.log
+npm-debug.log*
+.vercel

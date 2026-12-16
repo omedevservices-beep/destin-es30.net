@@ -1,0 +1,36 @@
+// =====================================================================
+// Règle commune (navigateur + serveur) pour l'adresse de la photo d'un
+// article : une URL publique HTTP(S), ou un chemin du site lui-même
+// (« /Assets/hero/… », « /uploads/medias/… »). Un seul fichier, pour que
+// l'éditeur et l'API refusent exactement les mêmes valeurs.
+// =====================================================================
+
+/** Chemin interne au site : un seul « / » au début, sans « .. » ni caractère exotique. */
+export const reCheminImage = /^\/(?!\/)(?!.*\.\.)[A-Za-z0-9._~%\/-]+$/;
+
+/** Vrai si l'image est une URL HTTP(S) valide ou un chemin interne au site. */
+export function imageAcceptee(valeur: string): boolean {
+  if (reCheminImage.test(valeur)) return true;
+  try {
+    return /^https?:$/.test(new URL(valeur).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Versions plus légères d'une image, pour l'attribut srcset : le navigateur
+ * télécharge la plus petite suffisante (une vignette de 80 px n'a pas besoin
+ * de la photo de 1 200 px).
+ *  - visuels du site « /Assets/hero/heroN.webp » : copie 400 px « heroN-400.webp » ;
+ *  - photos téléversées « …/medias/<nom>.webp » : miniature 400 px « …/medias/thumbs/<nom>.webp »
+ *    produite à l'envoi par /api/media (largeur max de la principale : 1 600 px).
+ * Renvoie undefined quand aucune variante n'est connue (l'image seule est utilisée).
+ */
+export function variantesImage(src: string): string | undefined {
+  const hero = /^(\/Assets\/hero\/hero\d+)\.webp$/.exec(src);
+  if (hero) return `${hero[1]}-400.webp 400w, ${src} 1200w`;
+  const media = /^(.*\/medias\/)(?!thumbs\/)([^/]+\.webp)$/.exec(src);
+  if (media) return `${media[1]}thumbs/${media[2]} 400w, ${src} 1600w`;
+  return undefined;
+}
