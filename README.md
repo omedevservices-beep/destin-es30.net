@@ -345,3 +345,5 @@ s'applique comme en production ; les routes sont appelées avec de vrais JWT.
   bleu institutionnel `#0d2f8f`, ticker, slider, badges) — seules des
   adaptations fonctionnelles ont été apportées ( formulaires branchés,
   états de session, pagination serveur ).
+
+<!-- Déploiement : chaque envoi sur la branche main est publié automatiquement sur Render (https://destinees30.onrender.com). -->
