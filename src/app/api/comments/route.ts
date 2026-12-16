@@ -116,7 +116,8 @@ export async function GET(requete: Request): Promise<Response> {
       const a = await c.query<{ id: string }>(`SELECT id FROM articles WHERE slug = $1`, [article]);
       if (!a.rows.length) return null;
       const lignes = await c.query(
-        `SELECT cm.id, cm.contenu, cm.cree_le, cm.parent_id,
+        // statut renvoyé comme avant (toujours « approuve » ici) : compatibilité
+        `SELECT cm.id, cm.contenu, cm.cree_le, cm.parent_id, cm.statut,
                 coalesce(p.nom_complet, cm.auteur_nom, 'Lecteur') AS auteur
            FROM commentaires cm
            LEFT JOIN profiles p ON p.id = cm.auteur_id

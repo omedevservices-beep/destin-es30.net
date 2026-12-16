@@ -9,7 +9,13 @@
 #   · accès    : mot de passe scram-sha-256 (rôle « preprod »), lu sur
 #                l'entrée standard à la première initialisation, jamais
 #                écrit en clair sur la ligne de commande.
-# Usage : bash scripts/preprod/pg-wsl.sh demarrer|arreter|etat
+# Usage : bash scripts/preprod/pg-wsl.sh demarrer|arreter|etat|tests
+#
+# Mode « tests » : second cluster jetable pour la suite automatique
+# (vitest), au format attendu par tests/helpers/db.ts : utilisateur
+# postgres, 127.0.0.1:5433, authentification « trust » LIMITÉE à
+# l'adresse locale. Il ne contient que des bases de test recréées à
+# chaque lancement, jamais de données réelles.
 # =====================================================================
 set -euo pipefail
 
@@ -44,7 +50,25 @@ est_pret() {
   "$BIN/pg_isready" -q -h 127.0.0.1 -p "$PORT"
 }
 
+# Cluster de la suite de tests automatiques (port 5433)
+demarrer_tests() {
+  local data_t="$RACINE/pg-tests" port_t=5433
+  mkdir -p "$RACINE"
+  chmod 700 "$RACINE"
+  if [ ! -d "$data_t/base" ]; then
+    "$BIN/initdb" -D "$data_t" -U postgres -A trust -E UTF8 --locale=C.UTF-8 >/dev/null
+  fi
+  if ! "$BIN/pg_isready" -q -h 127.0.0.1 -p "$port_t"; then
+    "$BIN/pg_ctl" -D "$data_t" -l "$RACINE/postgres-tests.log" \
+      -o "-p $port_t -k $RACINE -c listen_addresses=127.0.0.1 -c fsync=off" -w start >/dev/null
+  fi
+  "$BIN/pg_isready" -q -h 127.0.0.1 -p "$port_t" && echo ">> Base de la suite de tests prête sur 127.0.0.1:$port_t"
+}
+
 case "$action" in
+  tests)
+    demarrer_tests
+    ;;
   demarrer)
     [ -d "$DATA/base" ] || initialiser
     if ! est_pret; then

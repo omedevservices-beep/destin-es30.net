@@ -257,6 +257,8 @@ describe("API commentaires — liste de modération (statut=)", () => {
          FROM articles WHERE slug = $1 RETURNING id`,
       [publie[0].slug, cast.lecteur.id],
     );
+    // 0027 : la base impose « en_attente » à l'insertion → publication explicite
+    await superQ(DB, `UPDATE commentaires SET statut = 'approuve' WHERE id = $1`, [ins[0].id]);
     try {
       const r = await commentsGET(requete("GET", `/api/comments?article=${publie[0].slug}`));
       expect(r.status).toBe(200);

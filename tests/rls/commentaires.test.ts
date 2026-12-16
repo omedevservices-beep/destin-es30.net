@@ -1,13 +1,14 @@
 // =====================================================================
 // PREUVE RLS #4 — COMMENTAIRES (spec « Commentaires et modération »)
-//   · pré-modération par rubrique (statut décidé par le serveur)
-//   · publication immédiate sinon
+//   · modération SYSTÉMATIQUE avant publication (décision du fondateur,
+//     16/12/2026, migration 0027) : le réglage de pré-modération par
+//     rubrique est conservé en base mais ne publie plus d'office
 //   · signalement → file de modération (3)
 //   · modération : approuver / refuser (motif) / masquer / bannir
 //   · limite de fréquence10 /10 min, banni bloqué
 // =====================================================================
 import { beforeAll, describe, expect, it } from "vitest";
-import { attendErreur, q, superQ, withRole } from "../helpers/db";
+import { attendErreur, creerUtilisateur, q, superQ, withRole } from "../helpers/db";
 import { articleDe, creerCast, slugUnique, type Cast } from "../helpers/fixtures";
 
 const DB = "destinees30_test";
@@ -35,12 +36,19 @@ describe("Commentaires et modération", () => {
     await superQ(DB, `UPDATE rubriques SET pre_moderation = true WHERE slug = 'culture'`);
   });
 
-  it("rubrique SANS pré-modération : le commentaire est approuvé d'office et visible du public", async () => {
-    const id = await deposer(cast.lecteur.id, artLibre, "Premier commentaire approuvé automatiquement.");
+  it("rubrique SANS pré-modération : le commentaire attend AUSSI la modération (0027), invisible du public", async () => {
+    const id = await deposer(cast.lecteur.id, artLibre, "Premier commentaire soumis à la modération.");
     const statut = (await superQ<{ statut: string }>(DB, `SELECT statut FROM commentaires WHERE id=$1`, [id]))[0].statut;
-    expect(statut).toBe("approuve");
-    // visible par anon
-    expect(await q(DB, "anon", {}, `SELECT id FROM commentaires WHERE id=$1`, [id])).toHaveLength(1);
+    expect(statut).toBe("en_attente");
+    // invisible par anon tant que la rédaction n'a pas approuvé
+    expect(await q(DB, "anon", {}, `SELECT id FROM commentaires WHERE id=$1`, [id])).toHaveLength(0);
+    // même un statut forcé à l'insertion est ramené à « en_attente » par la base
+    const force = await superQ<{ statut: string }>(
+      DB,
+      `INSERT INTO commentaires (article_id, auteur_id, contenu, statut) VALUES ($1, $2, 'Tentative de statut forcé.', 'approuve') RETURNING statut`,
+      [artLibre, cast.lecteur.id],
+    );
+    expect(force[0].statut).toBe("en_attente");
   });
 
   it("rubrique AVEC pré-modération : le commentaire reste invisible tant qu'il n'est pas approuvé", async () => {
@@ -96,6 +104,10 @@ describe("Commentaires et modération", () => {
 
   it("3 signalements → le commentaire rejoint la file (statut signalé)", async () => {
     const id = await deposer(cast.lecteur.id, artLibre, "Commentaire qui sera signalé trois fois.");
+    // seul un commentaire publié peut être signalé : la rédaction l'approuve d'abord
+    await withRole(DB, "authenticated", { sub: cast.mod.id }, (c) =>
+      c.query(`SELECT moderer_commentaire($1, 'approuver', NULL)`, [id]),
+    );
     //3 lecteurs différents signalent
     const signalants = [
       cast.lecteur.id,
@@ -138,12 +150,15 @@ describe("Commentaires et modération", () => {
   });
 
   it("limite de fréquence :10 commentaires /10 minutes puis refus", async () => {
+    // compte neuf : depuis 0027 le quota d'un compte est compté par compte
+    // (et non plus par IP), les dépôts des tests précédents ne doivent pas compter
+    const presse = await creerUtilisateur(DB, { email: `${slugUnique("presse")}@test.local`, nom: "Lecteur pressé" });
     const ip = `ip-freq-${slugUnique("x")}`;
     for (let i = 1; i <= 10; i++) {
-      await deposer(cast.lecteur.id, artLibre, `Message de fréquence numéro ${i}.`, ip);
+      await deposer(presse.id, artLibre, `Message de fréquence numéro ${i}.`, ip);
     }
     await attendErreur(
-      deposer(cast.lecteur.id, artLibre, "Onzième message trop rapide.", ip),
+      deposer(presse.id, artLibre, "Onzième message trop rapide.", ip),
       "FREQUENCE:",
     );
   });

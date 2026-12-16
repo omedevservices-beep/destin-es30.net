@@ -5,6 +5,7 @@
 //   · cron : traitement de la file (mock), fréquence, purge410,
 //     anti-doublon, hygiène >60 j
 // =====================================================================
+import { ipDeTest } from "../helpers/fixtures";
 import { beforeAll, describe, expect, it } from "vitest";
 import { POST as subscribePOST } from "../../src/app/api/push/subscribe/route";
 import { POST as unsubscribePOST } from "../../src/app/api/push/unsubscribe/route";
@@ -27,7 +28,7 @@ function requete(
 ): Request {
   const headers = new Headers({ "content-type": "application/json" });
   if (opts.token) headers.set("authorization", `Bearer ${opts.token}`);
-  if (opts.ip) headers.set("x-forwarded-for", opts.ip);
+  if (opts.ip) headers.set("x-forwarded-for", ipDeTest(opts.ip));
   if (opts.secret) headers.set("x-cron-secret", opts.secret);
   return new Request(`http://test.local${url}`, {
     method: methode,
@@ -148,6 +149,24 @@ describe("API push — clic + cron de la file", () => {
 
     const rows = await superQ<{ clics: number }>(DB, `SELECT clics FROM push_envois WHERE id = $1`, [envoi]);
     expect(rows[0].clics).toBe(1);
+    // le lien de l'envoi est ouvert sur CE site, quel que soit son domaine d'origine
+    expect(new URL(rep.headers.get("location")!).origin).toBe("http://test.local");
+  });
+
+  it("clic : un lien extérieur en base ne redirige jamais hors du site", async () => {
+    const piege = (
+      await superQ<{ id: string }>(
+        DB,
+        `INSERT INTO push_envois (rubrique, titre, chapo_140, lien, urgent, statut)
+         VALUES ('politique', 'Titre piégé', 'Chapô de test pour un lien extérieur.', 'https://evil.example/hameconnage', false, 'envoye')
+         RETURNING id`,
+      )
+    )[0].id;
+    const rep = await clicGET(requete("GET", `/api/push/clic?envoi=${piege}`));
+    expect(rep.status).toBe(302);
+    const location = new URL(rep.headers.get("location")!);
+    expect(location.origin).toBe("http://test.local");
+    expect(location.pathname).toBe("/hameconnage");
 
     // paramètres invalides →400
     expect((await clicGET(requete("GET", "/api/push/clic?envoi=pas-un-uuid"))).status).toBe(400);

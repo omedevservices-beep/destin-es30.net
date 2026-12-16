@@ -287,6 +287,35 @@ s'applique comme en production ; les routes sont appelées avec de vrais JWT.
 
 ---
 
+##8 bis. Préproduction (obligatoire avant toute mise en ligne)
+
+Copie séparée du site, **données fictives uniquement**, sans aucune clé de
+production (le script refuse de travailler s'il en trouve une).
+
+| Élément | Préproduction |
+|---|---|
+| Code | `../destinees30-preprod` (git worktree sur un commit précis, jamais poussé) |
+| Base | PostgreSQL 17 dans WSL, `127.0.0.1:5434`, base `destinees30_preprod`, mot de passe |
+| Site | `http://127.0.0.1:3200`, connexion par comptes locaux (`AUTH_MODE=local`) |
+| Comptes fictifs | `direction@`, `redaction@`, `journaliste@`, `moderation@`, `lecteur@preprod.invalid` (mot de passe : `PREPROD_MOT_DE_PASSE` du `.env` de la copie) |
+
+Déroulé d'un changement :
+
+```bash
+git switch developpement                      # le travail se fait sur cette branche
+node scripts/preprod/preprod.mjs installer    # une seule fois
+node scripts/preprod/preprod.mjs construire developpement
+node scripts/preprod/preprod.mjs base         # base fictive neuve, toutes les migrations
+node scripts/preprod/preprod.mjs demarrer     # site sur :3200
+node scripts/preprod/recette.mjs              # recette complète (pages, API, commentaires, notifications…)
+bash scripts/preprod/pg-wsl.sh tests          # (WSL) base jetable :5433 pour la suite vitest
+npx vitest run                                # suite complète (212 tests)
+```
+
+Mise en ligne seulement si tout est vert : fusion dans `main`, migrations
+compatibles appliquées avant le déploiement, `git push` (déploiement
+automatique Render), puis contrôles en ligne.
+
 ##9. Production (Supabase) — pas à pas
 
 1. Exécuter `supabase/migrations/0001…0019.sql` dans l'ordre (SQL Editor ou

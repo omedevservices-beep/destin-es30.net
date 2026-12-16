@@ -4,7 +4,8 @@
 //   · POST : rédaction uniquement, naît en brouillon
 //   · PATCH autosave : ses brouillons seulement, publié =409
 //   · workflow via API : brouillon → relecture → publication → push
-//   · vues : compteur + quota10/10 min par IP
+//   · vues : jeton signé + 5 s de lecture, une vue par visiteur et par
+//     jour, origine du site, robots ignorés, quota 60/10 min par IP
 //   · recherche FTS : publiés uniquement
 //   · rubriques : les14 du cahier
 // =====================================================================
@@ -17,11 +18,14 @@ import { POST as workflowPOST } from "../../src/app/api/articles/[slug]/workflow
 import { GET as rechercheGET } from "../../src/app/api/recherche/route";
 import { GET as rubriquesGET } from "../../src/app/api/rubriques/route";
 import { superQ } from "../helpers/db";
-import { articleDe, creerCast, type Cast } from "../helpers/fixtures";
+import { jetonVue } from "../../src/lib/server/vues";
+import { articleDe, creerCast, type Cast, ipDeTest } from "../helpers/fixtures";
 
 // Env AVANT la première requête (le pool est créé à la première usage)
 process.env.DATABASE_URL = "postgres://postgres@127.0.0.1:5433/destinees30_test";
 process.env.SUPABASE_JWT_SECRET = "test-jwt-secret-api";
+// Secret des jetons de lecture (≥ 32 caractères)
+process.env.VUES_SECRET = "secret-de-test-vues-0123456789abcdef0123";
 
 const DB = "destinees30_test";
 
@@ -41,7 +45,7 @@ function requete(
 ): Request {
   const headers = new Headers({ "content-type": "application/json" });
   if (opts.token) headers.set("authorization", `Bearer ${opts.token}`);
-  if (opts.ip) headers.set("x-forwarded-for", opts.ip);
+  if (opts.ip) headers.set("x-forwarded-for", ipDeTest(opts.ip));
   return new Request(`http://test.local${url}`, {
     method: methode,
     headers,
@@ -214,31 +218,58 @@ describe("API /api/articles", () => {
     expect((await avecMotif.json()).article.statut).toBe("retire");
   });
 
-  it("vues : compteur public + quota10/10 min par IP", async () => {
-    const ip = `ip-api-vues-${Date.now()}`;
-    const r1 = await vuePOST(requete("POST", `/api/articles/${publie.slug}/vue`, { ip }), {
-      params: Promise.resolve({ slug: publie.slug }),
-    });
-    expect(r1.status).toBe(200);
-    expect((await r1.json()).vues).toBeGreaterThanOrEqual(1);
-
-    //10 appels dans la fenêtre (le1er a déjà consommé1)
-    for (let i = 0; i < 9; i++) {
-      const ri = await vuePOST(requete("POST", `/api/articles/${publie.slug}/vue`, { ip }), {
-        params: Promise.resolve({ slug: publie.slug }),
+  it("vues : lecture réelle comptée une fois par visiteur et par jour ; robots, autres sites et jetons faux refusés", async () => {
+    // Requête d'un vrai navigateur sur le site (origine + identité de navigateur)
+    const appel = (slug: string, corps: unknown, ip: string, extra: Record<string, string> = {}) => {
+      const headers = new Headers({
+        "content-type": "application/json",
+        origin: "http://test.local",
+        "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36",
+        "x-forwarded-for": ipDeTest(ip),
+        ...extra,
       });
-      expect(ri.status).toBe(200);
-    }
-    //11e : quota dépassé
-    const r11 = await vuePOST(requete("POST", `/api/articles/${publie.slug}/vue`, { ip }), {
-      params: Promise.resolve({ slug: publie.slug }),
-    });
-    expect(r11.status).toBe(429);
+      return vuePOST(new Request(`http://test.local/api/articles/${slug}/vue`, { method: "POST", headers, body: JSON.stringify(corps) }), {
+        params: Promise.resolve({ slug }),
+      });
+    };
+    const lu = () => jetonVue(publie.slug, Date.now() - 6000)!; // page ouverte il y a 6 s
+    const vuesEnBase = async () =>
+      (await superQ<{ vues: number }>(DB, `SELECT vues FROM articles WHERE slug = $1`, [publie.slug]))[0].vues;
+    const ip = `ip-api-vues-${Date.now()}`;
 
-    // article inexistant →400 (validation), pas une erreur500
-    const rX = await vuePOST(requete("POST", `/api/articles/slug-inexistant-abc/vue`, { ip: `${ip}-x` }), {
-      params: Promise.resolve({ slug: "slug-inexistant-abc" }),
-    });
+    // 1re lecture réelle → comptée
+    const avant = await vuesEnBase();
+    const r1 = await appel(publie.slug, lu(), ip);
+    expect(r1.status).toBe(200);
+    expect((await r1.json()).compte).toBe(true);
+    expect(await vuesEnBase()).toBe(avant + 1);
+
+    // même visiteur, même jour → pas recomptée (la base fait foi : la
+    // fonction renvoie le total, inchangé, sans ajouter de vue)
+    const r2 = await appel(publie.slug, lu(), ip);
+    expect([200, 202]).toContain(r2.status);
+    expect(await vuesEnBase()).toBe(avant + 1);
+
+    // autre visiteur → comptée
+    expect((await appel(publie.slug, lu(), `${ip}-b`)).status).toBe(200);
+    expect(await vuesEnBase()).toBe(avant + 2);
+
+    // jeton présenté trop tôt (lecture < 5 s) → non comptée
+    const r3 = await appel(publie.slug, jetonVue(publie.slug)!, `${ip}-c`);
+    expect(r3.status).toBe(202);
+    expect(await vuesEnBase()).toBe(avant + 2);
+
+    // sans jeton → 400 ; jeton d'un autre article → 403
+    expect((await appel(publie.slug, {}, `${ip}-d`)).status).toBe(400);
+    expect((await appel(publie.slug, jetonVue("autre-article", Date.now() - 6000)!, `${ip}-e`)).status).toBe(403);
+    // appel venu d'un autre site → 403 ; robot déclaré → 202 sans comptage
+    expect((await appel(publie.slug, lu(), `${ip}-f`, { origin: "https://evil.example", "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await appel(publie.slug, lu(), `${ip}-g`, { "user-agent": "curl/8.5" })).status).toBe(202);
+    expect(await vuesEnBase()).toBe(avant + 2);
+
+    // article inexistant → 400 (validation), pas une erreur 500
+    const rX = await appel("slug-inexistant-abc", jetonVue("slug-inexistant-abc", Date.now() - 6000)!, `${ip}-x`);
     expect(rX.status).toBe(400);
   });
 

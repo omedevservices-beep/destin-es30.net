@@ -67,3 +67,14 @@ $function$;
 -- Droits inchangés (rappel explicite : jamais exécutable par anon)
 REVOKE ALL ON FUNCTION public.moderer_commentaire(uuid, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.moderer_commentaire(uuid, text, text) TO authenticated;
+
+-- ---------------------------------------------------------------------
+-- Alignement préproduction / production : sur Supabase, service_role
+-- reçoit d'office l'exécution des nouvelles fonctions (privilèges par
+-- défaut du projet). Une base locale (préproduction, tests) ne le fait
+-- pas : on l'écrit explicitement. Sans effet en production (déjà vrai).
+-- ---------------------------------------------------------------------
+GRANT EXECUTE ON FUNCTION public.controler_texte_commentaire(text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.deposer_commentaire_visiteur(uuid, text, text, uuid, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.modifier_commentaire(uuid, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.supprimer_commentaire(uuid, text) TO service_role;

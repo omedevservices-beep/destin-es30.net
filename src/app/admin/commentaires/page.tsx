@@ -426,17 +426,17 @@ function GestionCommentaires() {
                 Bannir l&apos;auteur
               </button>
               {donnees?.peut_gerer && (
-                <button disabled={occupe === cm.id} onClick={() => void supprimer(cm)} className="btn-sm bg-white border border-red-400 text-red-700 text-[13px] ml-auto disabled:opacity-60">
-                  Supprimer définitivement
-                </button>
-              )}
-              {donnees?.peut_gerer && (
                 <button
                   onClick={() => void basculerHistorique(cm.id)}
                   aria-expanded={historique?.id === cm.id}
                   className="btn-sm bg-white border border-line text-muted text-[13px]"
                 >
                   Historique
+                </button>
+              )}
+              {donnees?.peut_gerer && (
+                <button disabled={occupe === cm.id} onClick={() => void supprimer(cm)} className="btn-sm bg-white border border-red-400 text-red-700 text-[13px] ml-auto disabled:opacity-60">
+                  Supprimer définitivement
                 </button>
               )}
             </div>

@@ -185,7 +185,8 @@ export default function ArticleComments({
           className="w-full border border-line rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-brand transition resize-y bg-white"
         />
         <div className="flex flex-wrap items-center justify-between gap-3 mt-2">
-          <button type="submit" disabled={envoi} className="btn-sm bg-brand text-white font-bold disabled:opacity-60">
+          {/* Hauteur minimale 44 px : cible confortable au doigt (téléphone, tablette) */}
+          <button type="submit" disabled={envoi} className="btn-sm min-h-[44px] px-5 bg-brand text-white font-bold disabled:opacity-60">
             {envoi ? "Envoi…" : "Envoyer le commentaire"}
           </button>
           <span className="text-[12px] text-muted" aria-live="polite">

@@ -50,6 +50,9 @@ describe("RLS — visiteur (anon)", () => {
         [publie, cast.lecteur.id],
       )
     )[0].id;
+    // Depuis 0027 la base impose « en_attente » à l'insertion : on publie
+    // explicitement le commentaire « approuvé » de la preuve.
+    await superQ(DB, `UPDATE commentaires SET statut = 'approuve' WHERE id = $1`, [cApprouve]);
     cAttente = (
       await superQ<{ id: string }>(
         DB,

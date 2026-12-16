@@ -61,3 +61,19 @@ export async function articleDe(
     chapo: "Chapô de test suffisamment long pour satisfaire les contraintes.",
   });
 }
+
+/**
+ * Adresse IP de test VALIDE dérivée d'une étiquette (« ip-dr-q-… »).
+ * Depuis le durcissement de sécurité, le serveur ignore les adresses mal
+ * formées (elles tomberaient toutes dans le même quota « inconnu ») :
+ * chaque étiquette reçoit donc une adresse IPv4 privée distincte et
+ * stable (10.x.y.z), ce qui garde des quotas indépendants par scénario.
+ */
+export function ipDeTest(etiquette: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < etiquette.length; i++) {
+    h ^= etiquette.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return `10.${(h >>> 16) & 255}.${(h >>> 8) & 255}.${(h & 255) || 1}`;
+}

@@ -25,11 +25,14 @@ export async function GET(requete: Request): Promise<Response> {
     );
 
     const lien = lignes.rows[0].journaliser_clic;
-    // Défense en profondeur : on ne redirige que vers ce site (jamais vers un
-    // domaine extérieur, même si un lien inattendu se trouvait en base).
+    // Défense en profondeur : on ne redirige JAMAIS vers un autre domaine.
+    // Seul le chemin du lien est conservé (/article/…), toujours ouvert sur
+    // CE site : un lien enregistré avec une ancienne adresse (localhost,
+    // autre nom de domaine) mène quand même au bon article, et un lien
+    // extérieur glissé en base ne peut pas servir de redirection ouverte.
     const cible = new URL(lien, requete.url);
-    const origine = new URL(requete.url).origin;
-    return Response.redirect(cible.origin === origine ? cible : new URL("/", requete.url), 302);
+    const chemin = cible.pathname.startsWith("/") && !cible.pathname.startsWith("//") ? cible.pathname : "/";
+    return Response.redirect(new URL(chemin + cible.search, requete.url), 302);
   } catch (e) {
     // Une redirection d'erreur en JSON : le navigateur affichera le message.
     const reponse = versHttp(e);

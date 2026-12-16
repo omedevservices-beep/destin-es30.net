@@ -14,7 +14,7 @@ import { POST as newsletterPOST } from "../../src/app/api/newsletter/subscribe/r
 import { GET as confirmGET } from "../../src/app/api/newsletter/confirm/route";
 import { GET as unsubscribeGET } from "../../src/app/api/newsletter/unsubscribe/route";
 import { superQ } from "../helpers/db";
-import { articleDe, creerCast, type Cast } from "../helpers/fixtures";
+import { articleDe, creerCast, type Cast, ipDeTest } from "../helpers/fixtures";
 
 process.env.DATABASE_URL = "postgres://postgres@127.0.0.1:5433/destinees30_test";
 process.env.SUPABASE_JWT_SECRET = "test-jwt-secret-api";
@@ -37,7 +37,7 @@ function requete(
 ): Request {
   const headers = new Headers({ "content-type": "application/json" });
   if (opts.token) headers.set("authorization", `Bearer ${opts.token}`);
-  if (opts.ip) headers.set("x-forwarded-for", opts.ip);
+  if (opts.ip) headers.set("x-forwarded-for", ipDeTest(opts.ip));
   return new Request(`http://test.local${url}`, {
     method: methode,
     headers,
