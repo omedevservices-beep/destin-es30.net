@@ -6,6 +6,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { getSession, clearSession, verifierSession } from "@/lib/client-api";
 import { ROLE_LABEL } from "@/lib/store";
 import type { Session } from "@/lib/types";
+import ClocheCommentaires from "./ClocheCommentaires";
+
+/** Rôles qui modèrent les commentaires (cloche de notifications). */
+const ROLES_MODERATION = ["directeur_general", "redacteur_en_chef", "journaliste", "moderateur"];
 
 const NAV = [
   { href: "/admin", label: "Vue d’ensemble", icon: "▦", roles: ["directeur_general", "redacteur_en_chef", "journaliste", "moderateur"] },
@@ -35,6 +39,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [session, setSessionState] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [menuOuvert, setMenuOuvert] = useState(false);
+  // Nombre de commentaires à traiter (fourni par la cloche) : badge du menu
+  const [aModerer, setAModerer] = useState(0);
   const isConnexion = pathname === "/admin/connexion";
 
   useEffect(() => {
@@ -98,6 +104,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {ROLES_MODERATION.includes(session.role) && <ClocheCommentaires utilisateurId={session.id} surCompte={setAModerer} />}
           <span className="hidden rounded-full bg-[#f2f4f6] px-3 py-2 text-xs font-semibold text-[#59616b] sm:inline-flex">
             {ROLE_LABEL[session.role]}
           </span>
@@ -159,7 +166,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   >
                     <span className={`grid h-9 w-9 place-items-center rounded-lg text-lg ${actif ? "bg-white text-brand shadow-sm" : "bg-[#f2f4f6] text-[#65707d]"}`} aria-hidden="true">{n.icon}</span>
                     {n.label}
-                    {actif && <span className="ml-auto h-2 w-2 rounded-full bg-brand" />}
+                    {n.href === "/admin/commentaires" && aModerer > 0 && (
+                      <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-white" aria-label={`${aModerer} à traiter`}>
+                        {aModerer > 99 ? "99+" : aModerer}
+                      </span>
+                    )}
+                    {actif && !(n.href === "/admin/commentaires" && aModerer > 0) && <span className="ml-auto h-2 w-2 rounded-full bg-brand" />}
                   </Link>
                 );
               })}

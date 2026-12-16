@@ -13,10 +13,15 @@
 //    article (lien direct), texte intégral, motif, texte d'origine si
 //    modifié ;
 //  · actions : approuver, rejeter, masquer, bannir (modérateurs) ;
-//    modifier, supprimer définitivement (direction : DG + rédacteur en chef).
+//    modifier, supprimer définitivement (direction : DG + rédacteur en chef) ;
+//  · historique de chaque commentaire (journal d'audit, direction) ;
+//  · ouverture directe sur un onglet (?onglet=signale) depuis la cloche
+//    de notifications, et rechargement automatique quand elle signale
+//    un nouveau commentaire.
 // Les droits sont vérifiés par le serveur et la base, pas par cet écran.
 // =====================================================================
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { appelAPI } from "@/lib/client-api";
 import { formatDate, formatHeure } from "@/lib/utils";
 import { useToast } from "@/components/Toast";
@@ -46,6 +51,45 @@ type Reponse = {
   peut_gerer: boolean;
 };
 
+/** Une entrée du journal d'audit concernant un commentaire. */
+type EntreeHistorique = {
+  id: string;
+  action: string;
+  cree_le: string;
+  acteur: string;
+  acteur_role: string | null;
+  details: Record<string, unknown> | null;
+};
+
+/** Libellés lisibles des actions du journal. */
+const LIBELLE_ACTION: Record<string, string> = {
+  moderation_commentaire: "Décision de modération",
+  modification_commentaire: "Texte modifié",
+  suppression_commentaire: "Supprimé définitivement",
+  bannissement_visiteur: "Visiteur banni",
+  bannissement: "Compte banni",
+};
+const LIBELLE_DECISION: Record<string, string> = { approuver: "approuvé", refuser: "rejeté", masquer: "masqué" };
+const LIBELLE_STATUT: Record<string, string> = {
+  en_attente: "en attente",
+  approuve: "publié",
+  refuse: "rejeté",
+  signale: "signalé",
+  masque: "masqué",
+};
+
+/** Résumé d'une entrée du journal en une phrase. */
+function resumeHistorique(e: EntreeHistorique): string {
+  const d = e.details ?? {};
+  const motif = typeof d.motif === "string" && d.motif ? ` — motif : ${d.motif}` : "";
+  if (e.action === "moderation_commentaire") {
+    const decision = LIBELLE_DECISION[String(d.action)] ?? String(d.action ?? "");
+    const avant = d.statut_avant ? ` (était ${LIBELLE_STATUT[String(d.statut_avant)] ?? d.statut_avant})` : "";
+    return `Commentaire ${decision}${avant}${motif}`;
+  }
+  return (LIBELLE_ACTION[e.action] ?? e.action) + motif;
+}
+
 const ONGLETS = [
   { id: "tous", label: "Tous" },
   { id: "en_attente", label: "En attente" },
@@ -65,7 +109,16 @@ const PASTILLE: Record<Ligne["statut"], { libelle: string; cls: string }> = {
 
 const PAR_PAGE = 25;
 
+/** Page : la lecture de l'adresse (?onglet=) exige une frontière Suspense. */
 export default function GestionCommentairesPage() {
+  return (
+    <Suspense fallback={<p className="text-muted text-[14px]">Chargement…</p>}>
+      <GestionCommentaires />
+    </Suspense>
+  );
+}
+
+function GestionCommentaires() {
   const [onglet, setOnglet] = useState<(typeof ONGLETS)[number]["id"]>("en_attente");
   const [recherche, setRecherche] = useState("");
   const [q, setQ] = useState(""); // recherche appliquée (après validation)
@@ -76,6 +129,9 @@ export default function GestionCommentairesPage() {
   const [enEdition, setEnEdition] = useState<{ id: string; texte: string } | null>(null);
   const [occupe, setOccupe] = useState<string | null>(null);
   const toast = useToast();
+  const parametres = useSearchParams();
+  // Historique ouvert : identifiant du commentaire + entrées (null = en cours)
+  const [historique, setHistorique] = useState<{ id: string; entrees: EntreeHistorique[] | null } | null>(null);
 
   const charger = useCallback(async () => {
     const params = new URLSearchParams({ statut: onglet, page: String(page), limite: String(PAR_PAGE) });
@@ -94,6 +150,40 @@ export default function GestionCommentairesPage() {
     void charger();
   }, [charger]);
 
+  // Onglet demandé dans l'adresse (lien de la cloche : ?onglet=signale)
+  useEffect(() => {
+    const demande = parametres.get("onglet");
+    if (demande && ONGLETS.some((o) => o.id === demande)) {
+      setOnglet(demande as (typeof ONGLETS)[number]["id"]);
+      setPage(1);
+    }
+  }, [parametres]);
+
+  // La cloche a vu arriver un commentaire : liste et compteurs à jour
+  useEffect(() => {
+    const surNouveau = () => void charger();
+    window.addEventListener("d30:nouveau-commentaire", surNouveau);
+    return () => window.removeEventListener("d30:nouveau-commentaire", surNouveau);
+  }, [charger]);
+
+  /** Recharge la liste puis prévient la cloche (compteurs du menu). */
+  const rafraichir = async () => {
+    await charger();
+    window.dispatchEvent(new Event("d30:commentaires-maj"));
+  };
+
+  /** Affiche / masque l'historique d'un commentaire (journal d'audit). */
+  const basculerHistorique = async (id: string) => {
+    if (historique?.id === id) return setHistorique(null);
+    setHistorique({ id, entrees: null });
+    const r = await appelAPI<{ historique: EntreeHistorique[] }>(`/api/comments/${id}/historique`, {}, false);
+    if (!r.ok) {
+      setHistorique(null);
+      return toast.show(r.message);
+    }
+    setHistorique({ id, entrees: r.corps.historique });
+  };
+
   // Toute action recharge la liste et les compteurs
   const agir = async (c: Ligne, action: "approuver" | "refuser" | "masquer") => {
     let motif: string | undefined;
@@ -108,7 +198,7 @@ export default function GestionCommentairesPage() {
     setOccupe(null);
     if (!r.ok) return toast.show(r.message);
     toast.show(action === "approuver" ? "Commentaire publié" : action === "refuser" ? "Commentaire rejeté" : "Commentaire masqué");
-    await charger();
+    await rafraichir();
   };
 
   const enregistrerModification = async () => {
@@ -120,7 +210,7 @@ export default function GestionCommentairesPage() {
     if (!r.ok) return toast.show(r.message);
     setEnEdition(null);
     toast.show("Commentaire modifié — le texte d'origine reste consultable");
-    await charger();
+    await rafraichir();
   };
 
   const supprimer = async (c: Ligne) => {
@@ -135,7 +225,7 @@ export default function GestionCommentairesPage() {
     setOccupe(null);
     if (!r.ok) return toast.show(r.message);
     toast.show(r.corps.supprimes > 1 ? `${r.corps.supprimes} commentaires supprimés (avec les réponses)` : "Commentaire supprimé définitivement");
-    await charger();
+    await rafraichir();
   };
 
   const bannir = async (c: Ligne) => {
@@ -340,7 +430,39 @@ export default function GestionCommentairesPage() {
                   Supprimer définitivement
                 </button>
               )}
+              {donnees?.peut_gerer && (
+                <button
+                  onClick={() => void basculerHistorique(cm.id)}
+                  aria-expanded={historique?.id === cm.id}
+                  className="btn-sm bg-white border border-line text-muted text-[13px]"
+                >
+                  Historique
+                </button>
+              )}
             </div>
+
+            {/* Historique : actions de la rédaction lues dans le journal d'audit */}
+            {historique?.id === cm.id && (
+              <div className="mt-3 rounded-lg border border-line bg-soft px-3 py-2.5 text-[13px]">
+                {historique.entrees === null ? (
+                  <p className="text-muted">Chargement de l&apos;historique…</p>
+                ) : historique.entrees.length === 0 ? (
+                  <p className="text-muted">Aucune action de la rédaction sur ce commentaire pour l&apos;instant.</p>
+                ) : (
+                  <ol className="space-y-1.5">
+                    {historique.entrees.map((e) => (
+                      <li key={e.id} className="break-words">
+                        <span className="font-semibold">{formatDate(e.cree_le)} à {formatHeure(e.cree_le)}</span>
+                        {" · "}
+                        {e.acteur}
+                        {" : "}
+                        {resumeHistorique(e)}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            )}
           </article>
         ))}
       </div>
