@@ -1,0 +1,2 @@
+# Scripts shell : fins de ligne Unix obligatoires (exécutés sous Linux/WSL)
+*.sh text eol=lf
