@@ -57,19 +57,51 @@ const SELECT_ARTICLE = `
     JOIN rubriques r ON r.id = a.rubrique_id
     LEFT JOIN profiles p ON p.id = a.auteur_id`;
 
-/** Contenu TipTap (jsonb) → paragraphes plats pour l'affichage. */
+/** Contenu (TipTap / blocs / texte brut) → paragraphes plats pour l'affichage. */
 function paragraphesDe(contenu: unknown): string[] {
-  if (!contenu || typeof contenu !== "object") return [];
-  const noeuds = (contenu as { content?: { type?: string; content?: { text?: string }[] }[] }).content;
-  if (!Array.isArray(noeuds)) return [];
-  const paragraphes: string[] = [];
-  for (const n of noeuds) {
-    if (n?.type === "paragraph" && Array.isArray(n.content)) {
-      const texte = n.content.map((m) => m.text ?? "").join("").trim();
-      if (texte) paragraphes.push(texte);
-    }
+  if (!contenu) return [];
+  if (typeof contenu === "string") {
+    const texte = contenu.trim();
+    return texte ? [texte] : [];
   }
-  return paragraphes;
+  const doc = contenu as { content?: unknown; blocs?: unknown; texte?: string };
+
+  // Format TipTap : { content: [{ type: "paragraph", content: [{ text }] }] }
+  if (Array.isArray(doc.content)) {
+    const paragraphes: string[] = [];
+    for (const n of doc.content) {
+      if (n && typeof n === "object" && (n as { type?: string }).type === "paragraph") {
+        const inner = (n as { content?: unknown }).content;
+        if (Array.isArray(inner)) {
+          const texte = inner
+            .map((m) => (m && typeof m === "object" ? (m as { text?: string }).text ?? "" : ""))
+            .join("")
+            .trim();
+          if (texte) paragraphes.push(texte);
+        }
+      } else if (n && typeof n === "object" && typeof (n as { text?: string }).text === "string") {
+        const texte = (n as { text: string }).text.trim();
+        if (texte) paragraphes.push(texte);
+      }
+    }
+    return paragraphes;
+  }
+
+  // Format simple : { blocs: ["paragraphe 1", "paragraphe 2"] }
+  if (Array.isArray(doc.blocs)) {
+    return doc.blocs
+      .filter((b): b is string => typeof b === "string")
+      .map((b) => b.trim())
+      .filter((b) => b.length > 0);
+  }
+
+  // Texte brut dans un champ texte
+  if (typeof doc.texte === "string") {
+    const texte = doc.texte.trim();
+    return texte ? [texte] : [];
+  }
+
+  return [];
 }
 
 function versArticle(l: LigneArticle): Article {
