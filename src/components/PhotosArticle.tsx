@@ -13,7 +13,14 @@ function Legende({ legende, credit }: { legende?: string; credit?: string }) {
   );
 }
 
-/** Une photo dans son cadre (proportions fixes, coins arrondis, recadrage ancré en haut). */
+/**
+ * Une photo dans son cadre, coins arrondis.
+ *  - ratio donné (ex. « aspect-[3/2] ») : cadre à proportions fixes, recadrage
+ *    « cover » ancré en haut (compositions en tête d'article) ;
+ *  - ratio null : proportions NATURELLES de la photo, sans aucun recadrage
+ *    (photo placée dans le texte : un portrait reste un portrait), hauteur
+ *    limitée à l'écran pour qu'une photo très haute ne masque pas la lecture.
+ */
 export function CadrePhoto({
   photo,
   ratio,
@@ -22,21 +29,25 @@ export function CadrePhoto({
   badge,
 }: {
   photo: PhotoArticle;
-  ratio: string;
+  ratio: string | null;
   prioritaire?: boolean;
   sizes: string;
   badge: string;
 }) {
   return (
     <figure className="min-w-0">
-      <div className={`overflow-hidden rounded-md bg-soft ${ratio}`}>
+      <div className={`overflow-hidden rounded-md bg-soft ${ratio ?? ""}`}>
         <SafeImage
           src={photo.url}
           alt={photo.alt}
           fallbackLabel={badge}
           prioritaire={prioritaire}
           sizes={sizes}
-          className="photo-article block w-full h-full object-cover"
+          className={
+            ratio
+              ? "photo-article block w-full h-full object-cover"
+              : "photo-article photo-naturelle block w-full h-auto max-h-[78vh] object-contain mx-auto"
+          }
         />
       </div>
       <Legende legende={photo.legende} credit={photo.credit} />

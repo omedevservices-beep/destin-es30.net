@@ -55,7 +55,7 @@ export default function CorpsArticle({
         if (!photo) return null;
         return (
           <div key={i} className="my-8 font-sans not-italic">
-            <CadrePhoto photo={photo} ratio="aspect-[3/2]" sizes="(max-width: 1023px) 100vw, 66vw" badge={badge} />
+            <CadrePhoto photo={photo} ratio={null} sizes="(max-width: 1023px) 100vw, 66vw" badge={badge} />
           </div>
         );
       })}
