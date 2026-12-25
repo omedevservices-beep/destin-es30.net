@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { articleParSlug, commentairesApprouves, memesRubrique, rubriqueParSlug } from "@/lib/server/contenu";
 import { formatDate, formatHeure } from "@/lib/utils";
-import SafeImage from "@/components/SafeImage";
+import PhotosArticle from "@/components/PhotosArticle";
+import CorpsArticle from "@/components/CorpsArticle";
+import { photosPlacees, type PhotoArticle } from "@/lib/corps-article";
 import ShareButtons from "@/components/ShareButtons";
 import Sidebar from "@/components/Sidebar";
 import BandeUne from "@/components/BandeUne";
@@ -53,6 +55,15 @@ export default async function ArticlePage({ params }: Params) {
   ]);
   const nomRubrique = rub?.nom || article.badge || "Article";
   const badge = article.badge || nomRubrique;
+  // Photos de tête : la photo à la une (photo 1), puis les photos 2 à 4 que la
+  // rédaction n'a pas placées dans le texte (4 photos au plus par article).
+  const placees = photosPlacees(article.blocs);
+  const photosTete: PhotoArticle[] = [
+    ...(article.image
+      ? [{ url: article.image, alt: article.image_alt || article.titre, legende: article.image_legende, credit: article.image_credit }]
+      : []),
+    ...article.photos.filter((_, i) => !placees.has(i + 2)),
+  ];
   // Jeton signé de lecture : la vue ne comptera qu'après 5 s sur cette page
   const vue = jetonVue(article.slug);
   // Jeton du formulaire de commentaire (visiteurs sans compte : anti-robots)
@@ -67,7 +78,8 @@ export default async function ArticlePage({ params }: Params) {
     description: article.meta_description || article.chapeau,
     datePublished: article.publie_le,
     ...(article.rectifie_le ? { dateModified: article.rectifie_le } : {}),
-    ...(article.image ? { image: [article.image] } : {}),
+    // Toutes les photos de l'article (référencement : Google Actualités en choisit une)
+    ...(photosTete.length || article.photos.length ? { image: [...new Set([...(article.image ? [article.image] : []), ...article.photos.map((p) => p.url)])] } : {}),
     // Signature publique : la rédaction (organisation), jamais un compte individuel
     author: { "@type": "Organization", name: SIGNATURE_STRUCTUREE },
     publisher: { "@type": "NewsMediaOrganization", name: "DESTINÉES30.NET", url: base || undefined },
@@ -125,38 +137,18 @@ export default async function ArticlePage({ params }: Params) {
             </header>
           </Reveal>
 
-          {/* ---- Image à la une ---- */}
-          {article.image && (
+          {/* ---- Photos en tête d'article : photo à la une + photos non placées dans le texte ---- */}
+          {photosTete.length > 0 && (
             <Reveal>
-              {/* Cadre 3:2 identique pour toutes les photos (une photo en hauteur ne prend plus
-                  tout l'écran) ; recadrage ancré en haut pour garder les visages (.photo-article) */}
-              <figure className="mb-6 overflow-hidden rounded-md bg-soft">
-                <SafeImage src={article.image} alt={article.image_alt || article.titre} fallbackLabel={badge} prioritaire sizes="(max-width: 1023px) 100vw, 66vw" className="photo-article block w-full aspect-[3/2] object-cover" />
-                {(article.image_legende || article.image_credit) && (
-                  <figcaption className="px-3 py-2 text-xs text-muted">
-                    {article.image_legende}{article.image_legende && article.image_credit ? " · " : ""}{article.image_credit ? `Crédit : ${article.image_credit}` : ""}
-                  </figcaption>
-                )}
-              </figure>
+              <PhotosArticle photos={photosTete} badge={badge} />
             </Reveal>
           )}
 
           {/* ---- Corps ---- */}
           <Reveal className="post-content font-serif text-ink text-[19px] leading-[1.85]">
             <p className="font-bold italic mb-6">{article.chapeau}</p>
-            {article.contenu.map((p, i) => (
-              <p key={i} className="mb-6">
-                {p}
-              </p>
-            ))}
-            {article.citation && (
-              <blockquote className="relative my-8 rounded-[22px] border-l-[6px] border-brand bg-[#f2f3f5] px-10 py-7 text-center italic text-muted">
-                {/* Guillemets décoratifs rouges (haut gauche, bas droite) */}
-                <span aria-hidden="true" className="absolute left-4 top-1 font-display not-italic text-[42px] leading-none text-brand">“</span>
-                <p>« {article.citation} »</p>
-                <span aria-hidden="true" className="absolute right-4 -bottom-3 font-display not-italic text-[42px] leading-none text-brand">”</span>
-              </blockquote>
-            )}
+            {/* Paragraphes, citations et photos placées, dans l'ordre de la rédaction */}
+            <CorpsArticle blocs={article.blocs} photos={article.photos} badge={badge} />
             <p className="font-bold italic mt-8">{article.auteur}</p>
 
             {article.rectifie_le && (

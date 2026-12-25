@@ -6,19 +6,11 @@ import Link from "next/link";
 import { useToast } from "@/components/Toast";
 import { appelAPI } from "@/lib/client-api";
 import type { Rubrique } from "@/lib/types";
+// Conversion zone de texte → contenu stocké : module partagé (citations « > … » comprises)
+import { versDoc } from "@/lib/corps-article";
 
 const champ = "w-full border border-line rounded-lg px-3.5 py-2.5 text-sm outline-none focus:border-brand-blue focus:shadow-[0_0_0_3px_rgba(1,81,210,.15)] transition bg-white";
 const label = "mb-1.5 block text-[13.5px] font-semibold";
-
-function versDoc(texte: string): unknown {
-  return {
-    type: "doc",
-    content: texte.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => ({
-      type: "paragraph",
-      content: [{ type: "text", text: p }],
-    })),
-  };
-}
 
 /** Création de brouillon avec les champs rédactionnels de base du cahier. */
 export default function NouvelArticlePage() {
@@ -114,7 +106,7 @@ export default function NouvelArticlePage() {
         <div>
           <label htmlFor="contenu" className={label}>Corps de l’article</label>
           <textarea id="contenu" rows={10} value={contenu} onChange={(e) => setContenu(e.target.value)} className={`${champ} leading-6`} placeholder="Rédigez le texte. Séparez les paragraphes par une ligne vide. Vous pourrez poursuivre et mettre en forme dans l’éditeur." />
-          <p className="mt-1 text-xs text-muted">Pour une citation encadrée, commencez le paragraphe par « (guillemet français).</p>
+          <p className="mt-1 text-xs text-muted">Citation encadrée : paragraphe dont chaque ligne commence par « &gt; » (dernière ligne facultative « &gt; — Nom, fonction »). Le bouton « Insérer une citation » et les photos 2 à 4 sont dans l’éditeur, après la création du brouillon.</p>
           <p className="mt-1 text-xs text-muted">Distinguez clairement les faits des commentaires et opinions. Vérifiez les informations et respectez la dignité, la vie privée et le droit de réponse.</p>
         </div>
         <label className="flex items-start gap-2.5 rounded-lg border border-line p-3 text-sm">

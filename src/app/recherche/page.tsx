@@ -29,6 +29,9 @@ function versArticle(a: {
     titre: a.titre,
     chapeau: a.chapo,
     contenu: [],
+    // Résultat de recherche : carte seulement, sans le corps de l'article
+    blocs: [],
+    photos: [],
     rubrique: a.rubrique_slug,
     badge: a.urgent ? "Urgent" : a.rubrique_nom,
     auteur: "",

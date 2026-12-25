@@ -1,3 +1,4 @@
+import type { BlocArticle, PhotoArticle } from "./corps-article";
 /* ============================================================
    Types métier — conforme au cahier de charges (parties D & B)
    ============================================================ */
@@ -35,10 +36,12 @@ export interface Article {
   slug: string;
   titre: string;
   chapeau: string;
-  /** Paragraphes du corps de l'article */
+  /** Texte du corps (paragraphes et citations, sans mise en forme) */
   contenu: string[];
-  /** Citation mise en forme (optionnelle) */
-  citation?: string;
+  /** Corps dans l'ordre de lecture : paragraphes, citations, photos placées */
+  blocs: BlocArticle[];
+  /** Photos 2 à 4 (la photo 1 est « image ») */
+  photos: PhotoArticle[];
   rubrique: string; // slug (taxonomie article 2 du cahier)
   /** Libellé d'affichage optionnel du badge (ex. « Entrepreneuriat ») */
   badge?: string;

@@ -10,9 +10,11 @@
 //  4. points du carrousel Hero : actif rouge, inactifs gris pleins, contrastes.
 // =====================================================================
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { SIGNATURE_PUBLIQUE, SIGNATURE_STRUCTUREE } from "@/lib/signature";
+import { PHOTOS_HERO } from "@/lib/hero";
+import { variantesImage } from "@/lib/images";
 
 /** Lit un fichier source de l'application. */
 const lire = (relatif: string) => readFileSync(path.resolve(__dirname, "../..", relatif), "utf8");
@@ -96,5 +98,41 @@ describe("points du carrousel Hero", () => {
     const src = lire("src/components/HeroSlider.tsx");
     expect(src).toMatch(/onClick=\{\(\) => setIdx\(i\)\}/);
     expect(src).toMatch(/aria-current=\{i === idx \? "true" : undefined\}/);
+  });
+});
+
+// ---------------------------------------------------------------------
+// Second lot (2026-12-25) : Hero panoramique et icône X
+// ---------------------------------------------------------------------
+
+describe("Hero : images du dossier « nouveau », cadre 1080 × 399", () => {
+  it("toutes les diapositives viennent de public/Assets/hero/nouveau et existent (avec leur copie 400 px)", () => {
+    expect(PHOTOS_HERO.length).toBeGreaterThan(0);
+    for (const p of PHOTOS_HERO) {
+      expect(p.src).toMatch(/^\/Assets\/hero\/nouveau\/hero-n\d+-\d+\.webp$/);
+      expect(existsSync(path.resolve(__dirname, "../../public", p.src.slice(1)))).toBe(true);
+      expect(existsSync(path.resolve(__dirname, "../../public", p.src.slice(1).replace(/-\d+\.webp$/, "-400.webp")))).toBe(true);
+      expect(p.alt.length).toBeGreaterThan(3);
+    }
+  });
+
+  it("srcset : copie 400 px pour les téléphones, largeur réelle pour le reste", () => {
+    expect(variantesImage("/Assets/hero/nouveau/hero-n2-1600.webp")).toBe(
+      "/Assets/hero/nouveau/hero-n2-400.webp 400w, /Assets/hero/nouveau/hero-n2-1600.webp 1600w",
+    );
+  });
+
+  it("cadre panoramique 1080/399 ; image d'un autre format affichée entière (contain)", () => {
+    const css = lire("src/app/globals.css");
+    expect(css).toMatch(/\.slider \{[^}]*aspect-ratio: 1080 \/ 399/);
+    expect(css).toMatch(/\.slide img\.hero-contenir \{ object-fit: contain;/);
+    expect(lire("src/components/HeroSlider.tsx")).toMatch(/img\.ajustement === "contenir" \? "hero-contenir"/);
+  });
+});
+
+describe("partage X : icône", () => {
+  it("le bouton X affiche le logo X devant son libellé", () => {
+    const src = lire("src/components/ShareButtons.tsx");
+    expect(src).toMatch(/l\.cls === "btn-x" && \(\s*<svg viewBox="0 0 24 24"/);
   });
 });

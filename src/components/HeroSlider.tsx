@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import SafeImage from "./SafeImage";
 
-export type Diapos = { src?: string; alt: string; slug: string }[];
+export type Diapos = { src?: string; alt: string; slug: string; ajustement?: "couvrir" | "contenir" }[];
 
 /** Slider « bande passante » : fondu automatique + flèches + points.
  *  Diapos = derniers articles publiés (props, base de données). */
@@ -40,7 +40,15 @@ export default function HeroSlider({ slides }: { slides: Diapos }) {
       {(slides.length ? slides : [{ alt: "DESTINÉES30.NET", slug: "" }]).map((img, i) => {
         // Diapo pas encore atteinte : fond de la palette, sans téléchargement
         const inner = chargees.has(i) ? (
-          <SafeImage src={img.src} alt={img.alt} fallbackLabel={img.alt} prioritaire={i === 0} sizes="(max-width: 1023px) 100vw, 66vw" />
+          <SafeImage
+            src={img.src}
+            alt={img.alt}
+            fallbackLabel={img.alt}
+            prioritaire={i === 0}
+            sizes="(max-width: 1023px) 100vw, 66vw"
+            // « contenir » : image d'un autre format montrée entière, jamais coupée ni étirée
+            className={img.ajustement === "contenir" ? "hero-contenir" : ""}
+          />
         ) : null;
         return (
           <div key={i} className={`slide ${i === idx ? "active" : ""}`}>

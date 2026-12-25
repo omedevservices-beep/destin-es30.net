@@ -8,6 +8,7 @@ import { anon } from "./db";
 import { DUREE_CACHE_PUBLIC, TAG_CONTENU_PUBLIC } from "./cache-public";
 import type { Article, Commentaire, Rubrique } from "../types";
 import { SIGNATURE_PUBLIQUE } from "../signature";
+import { lireCorps } from "../corps-article";
 
 /**
  * Met une lecture publique en cache à deux niveaux :
@@ -58,64 +59,19 @@ const SELECT_ARTICLE = `
     JOIN rubriques r ON r.id = a.rubrique_id
     LEFT JOIN profiles p ON p.id = a.auteur_id`;
 
-/** Contenu (TipTap / blocs / texte brut) → paragraphes plats pour l'affichage. */
-function paragraphesDe(contenu: unknown): string[] {
-  if (!contenu) return [];
-  if (typeof contenu === "string") {
-    const texte = contenu.trim();
-    return texte ? [texte] : [];
-  }
-  const doc = contenu as { content?: unknown; blocs?: unknown; texte?: string };
-
-  // Format TipTap : { content: [{ type: "paragraph", content: [{ text }] }] }
-  if (Array.isArray(doc.content)) {
-    const paragraphes: string[] = [];
-    for (const n of doc.content) {
-      if (n && typeof n === "object" && (n as { type?: string }).type === "paragraph") {
-        const inner = (n as { content?: unknown }).content;
-        if (Array.isArray(inner)) {
-          const texte = inner
-            .map((m) => (m && typeof m === "object" ? (m as { text?: string }).text ?? "" : ""))
-            .join("")
-            .trim();
-          if (texte) paragraphes.push(texte);
-        }
-      } else if (n && typeof n === "object" && typeof (n as { text?: string }).text === "string") {
-        const texte = (n as { text: string }).text.trim();
-        if (texte) paragraphes.push(texte);
-      }
-    }
-    return paragraphes;
-  }
-
-  // Format simple : { blocs: ["paragraphe 1", "paragraphe 2"] }
-  if (Array.isArray(doc.blocs)) {
-    return doc.blocs
-      .filter((b): b is string => typeof b === "string")
-      .map((b) => b.trim())
-      .filter((b) => b.length > 0);
-  }
-
-  // Texte brut dans un champ texte
-  if (typeof doc.texte === "string") {
-    const texte = doc.texte.trim();
-    return texte ? [texte] : [];
-  }
-
-  return [];
-}
-
 function versArticle(l: LigneArticle): Article {
-  const paragraphes = paragraphesDe(l.contenu);
-  const citationIndex = paragraphes.findIndex((p) => p.startsWith("« ") || p.startsWith('"'));
-  const citation = citationIndex >= 0 ? paragraphes.splice(citationIndex, 1)[0] : undefined;
+  // Corps lu par la règle commune (src/lib/corps-article.ts) : paragraphes,
+  // citations et photos placées, DANS L'ORDRE où la rédaction les a écrits.
+  const { blocs, photos } = lireCorps(l.contenu);
   return {
     id: l.id,
     slug: l.slug,
     titre: l.titre,
     chapeau: l.chapo,
-    contenu: paragraphes,
-    citation: citation?.replace(/^[«"]|[»"]$/g, "").trim(),
+    // Texte brut (paragraphes + citations) : temps de lecture, recherche…
+    contenu: blocs.flatMap((b) => (b.type === "photo" ? [] : [b.texte])),
+    blocs,
+    photos,
     rubrique: l.rubrique_slug,
     badge: l.urgent ? "Urgent" : l.rubrique_nom,
     // Signature publique uniforme « Rédaction » (affichage seulement : le compte

@@ -23,6 +23,7 @@ export function imageAcceptee(valeur: string): boolean {
  * télécharge la plus petite suffisante (une vignette de 80 px n'a pas besoin
  * de la photo de 1 200 px).
  *  - visuels du site « /Assets/hero/heroN.webp » : copie 400 px « heroN-400.webp » ;
+ *  - Hero « /Assets/hero/nouveau/hero-nX-<largeur>.webp » : copie « hero-nX-400.webp » ;
  *  - photos téléversées « …/medias/<nom>.webp » : miniature 400 px « …/medias/thumbs/<nom>.webp »
  *    produite à l'envoi par /api/media (largeur max de la principale : 1 600 px).
  * Renvoie undefined quand aucune variante n'est connue (l'image seule est utilisée).
@@ -30,6 +31,9 @@ export function imageAcceptee(valeur: string): boolean {
 export function variantesImage(src: string): string | undefined {
   const hero = /^(\/Assets\/hero\/hero\d+)\.webp$/.exec(src);
   if (hero) return `${hero[1]}-400.webp 400w, ${src} 1200w`;
+  // Visuels du Hero « nouveau » : la largeur réelle est dans le nom (hero-n1-1080.webp)
+  const heroNouveau = /^(\/Assets\/hero\/nouveau\/hero-n\d+)-(\d+)\.webp$/.exec(src);
+  if (heroNouveau) return `${heroNouveau[1]}-400.webp 400w, ${src} ${heroNouveau[2]}w`;
   const media = /^(.*\/medias\/)(?!thumbs\/)([^/]+\.webp)$/.exec(src);
   if (media) return `${media[1]}thumbs/${media[2]} 400w, ${src} 1600w`;
   return undefined;

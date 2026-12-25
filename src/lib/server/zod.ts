@@ -2,6 +2,7 @@
 // Schémas Zod partagés — TOUTE entrée d'API passe par ici (cahier §API).
 // =====================================================================
 import { z } from "zod";
+import { erreurPhotosContenu } from "../corps-article";
 import { imageAcceptee } from "@/lib/images";
 
 // Messages d'erreur par défaut en français (ils remontent tels quels au formulaire).
@@ -14,6 +15,12 @@ const contenuArticle = z
   .unknown()
   .refine((v) => JSON.stringify(v ?? null).length <= 200_000, {
     message: "contenu trop volumineux (200 Ko max)",
+  })
+  // Photos 2 à 4 rangées dans le contenu : mêmes règles que la photo à la une
+  // (adresse http(s) ou chemin du site, texte alternatif), 4 photos au total.
+  .superRefine((v, ctx) => {
+    const message = erreurPhotosContenu(v);
+    if (message) ctx.addIssue({ code: "custom", message });
   });
 
 export const schemaPagination = z.object({

@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { appelAPI, getSession, getToken } from "@/lib/client-api";
 import { estDirecteur, peutPublier, STATUT_LABEL } from "@/lib/store";
 import { supprimerArticle } from "@/lib/suppression-article";
 import { useToast } from "@/components/Toast";
 import type { Rubrique, Session, StatutArticle } from "@/lib/types";
 import { imageAcceptee } from "@/lib/images";
+import { photosDe, versDoc, versTexte, type PhotoArticle } from "@/lib/corps-article";
+import InsertionCitation from "./InsertionCitation";
+import PhotosSupplementaires from "./PhotosSupplementaires";
 
 type ArticleEditeur = {
   slug: string;
@@ -26,27 +29,8 @@ type ArticleEditeur = {
   urgent: boolean;
 };
 
-/** TipTap (jsonb) ↔ textarea (paragraphes séparés par une ligne vide). */
-function versTexte(contenu: unknown): string {
-  if (!contenu || typeof contenu !== "object") return "";
-  const noeuds = (contenu as { content?: { type?: string; content?: { text?: string }[] }[] }).content;
-  if (!Array.isArray(noeuds)) return "";
-  return noeuds
-    .filter((n) => n?.type === "paragraph")
-    .map((n) => (n.content ?? []).map((m) => m.text ?? "").join(""))
-    .join("\n\n");
-}
-
-function versDoc(texte: string): unknown {
-  const paragraphes = texte.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-  return {
-    type: "doc",
-    content: paragraphes.map((p) => ({
-      type: "paragraph",
-      content: [{ type: "text", text: p }],
-    })),
-  };
-}
+// Conversion corps ↔ zone de texte : module partagé src/lib/corps-article.ts
+// (paragraphes, citations « > … », repères « [photo N] »), le même que l'API.
 
 /** Éditeur d'article — chargement et enregistrement RÉELS (API). */
 export default function EditeurArticlePage() {
@@ -68,6 +52,10 @@ export default function EditeurArticlePage() {
   const [imageCredit, setImageCredit] = useState("");
   const [fichierImage, setFichierImage] = useState<File | null>(null);
   const [uploadEnCours, setUploadEnCours] = useState(false);
+  // Photos 2 à 4 (la photo 1 est la photo à la une)
+  const [photos, setPhotos] = useState<PhotoArticle[]>([]);
+  // Zone de texte du corps : sert à insérer citations et photos à l'emplacement du curseur
+  const zoneCorps = useRef<HTMLTextAreaElement>(null);
   const [urgence, setUrgence] = useState(false);
   const [statut, setStatutLocal] = useState<StatutArticle>("brouillon");
   const [charge, setCharge] = useState(false);
@@ -89,6 +77,7 @@ export default function EditeurArticlePage() {
     setTitre(a.titre);
     setChapeau(a.chapo);
     setContenu(versTexte(a.contenu));
+    setPhotos(photosDe(a.contenu).map((p) => ({ ...p, legende: p.legende ?? "", credit: p.credit ?? "" })));
     setRubrique(a.rubrique_slug);
     setType(a.type);
     setMeta(a.meta_description ?? "");
@@ -181,6 +170,52 @@ export default function EditeurArticlePage() {
     };
   };
 
+  /**
+   * Insère un bloc (citation, repère de photo) à la position du curseur dans le
+   * corps, séparé du texte voisin par une ligne vide (= un paragraphe à part).
+   * Sans curseur dans la zone, le bloc est ajouté à la fin.
+   */
+  const insererDansCorps = (bloc: string) => {
+    const zone = zoneCorps.current;
+    const pos = zone && document.activeElement === zone ? zone.selectionStart : null;
+    setContenu((t) => {
+      const i = pos ?? t.length;
+      const avant = t.slice(0, i).replace(/\s+$/, "");
+      const apres = t.slice(i).replace(/^\s+/, "");
+      return [avant, bloc, apres].filter(Boolean).join("\n\n");
+    });
+  };
+
+  /** Photos 2 à 4 prêtes à enregistrer, ou null si l'une est incomplète (message affiché). */
+  const photosValides = (): PhotoArticle[] | null => {
+    const remplies = photos.filter((p) => p.url.trim());
+    for (const [i, p] of photos.entries()) {
+      const n = i + 2;
+      if (!p.url.trim()) {
+        if (p.alt.trim() || p.legende?.trim() || p.credit?.trim()) {
+          toast.show(`Photo ${n} : téléversez le fichier ou indiquez son adresse (ou retirez-la)`);
+          return null;
+        }
+        continue;
+      }
+      if (!imageAcceptee(p.url.trim())) {
+        toast.show(`Photo ${n} : l’image doit être une adresse http(s):// ou un chemin du site commençant par /`);
+        return null;
+      }
+      if (p.alt.trim().length < 3) {
+        toast.show(`Photo ${n} : ajoutez un texte alternatif d’au moins 3 caractères`);
+        return null;
+      }
+    }
+    // Un emplacement vide au milieu décalerait les numéros : on refuse plutôt que de deviner
+    const premierVide = photos.findIndex((p) => !p.url.trim());
+    if (premierVide !== -1 && photos.slice(premierVide).some((p) => p.url.trim())) {
+      toast.show("Retirez l’emplacement photo vide avant d’enregistrer");
+      return null;
+    }
+    return remplies;
+  };
+
   /** Mêmes limites que le formulaire de création et que l'API (titre 3-200, chapô 10-500). */
   const champsValides = (): boolean => {
     if (titre.trim().length < 3) {
@@ -195,10 +230,13 @@ export default function EditeurArticlePage() {
   };
 
   /** Données envoyées à l'API à chaque enregistrement (brouillon, relecture ou publication). */
-  const corpsArticle = (image: NonNullable<Awaited<ReturnType<typeof donneesImage>>>) => ({
+  const corpsArticle = (
+    image: NonNullable<Awaited<ReturnType<typeof donneesImage>>>,
+    supplementaires: PhotoArticle[],
+  ) => ({
     titre: titre.trim(),
     chapo: chapeau.trim(),
-    contenu: versDoc(contenu),
+    contenu: versDoc(contenu, supplementaires),
     rubrique,
     type,
     urgent: urgence,
@@ -208,13 +246,15 @@ export default function EditeurArticlePage() {
 
   const enregistrer = async (soumettre = false) => {
     if (!champsValides()) return;
+    const supplementaires = photosValides();
+    if (!supplementaires) return;
     const image = await donneesImage();
     if (!image) return;
     setEnCours(true);
     try {
       const maj = await appelAPI(`/api/articles/${params.id}`, {
         method: "PATCH",
-        corps: corpsArticle(image),
+        corps: corpsArticle(image, supplementaires),
       }, false);
       if (!maj.ok) return toast.show(maj.message);
 
@@ -243,6 +283,8 @@ export default function EditeurArticlePage() {
     }
     // Publication définitive + notification aux abonnés : confirmation explicite (avant tout envoi)
     if (!window.confirm("Publier cet article ? Il sera visible de tous et les abonnés seront notifiés.")) return;
+    const supplementaires = photosValides();
+    if (!supplementaires) return;
     const image = await donneesImage();
     if (!image) return;
     setEnCours(true);
@@ -250,7 +292,7 @@ export default function EditeurArticlePage() {
       //1. enregistrer l'état courant
       const maj = await appelAPI(`/api/articles/${params.id}`, {
         method: "PATCH",
-        corps: corpsArticle(image),
+        corps: corpsArticle(image, supplementaires),
       }, false);
       if (!maj.ok) return toast.show(maj.message);
 
@@ -334,8 +376,12 @@ export default function EditeurArticlePage() {
           </div>
           <div>
             <label htmlFor="contenu" className="block text-[13.5px] font-semibold mb-1.5">Corps de l&apos;article (obligatoire pour publier)</label>
+            <div className="mb-2">
+              <InsertionCitation inserer={insererDansCorps} champ={champ} />
+            </div>
             <textarea
               id="contenu"
+              ref={zoneCorps}
               value={contenu}
               onChange={(e) => setContenu(e.target.value)}
               rows={14}
@@ -343,7 +389,7 @@ export default function EditeurArticlePage() {
               placeholder={"Paragraphes séparés par une ligne vide…\n\nPremier paragraphe.\n\nSecond paragraphe."}
             />
             <p className="text-[12px] text-muted mt-1">
-              {contenu.split(/\s+/).filter(Boolean).length} mots · Pour une citation encadrée, commencez le paragraphe par « (guillemet français).
+              {contenu.split(/\s+/).filter(Boolean).length} mots · Citation encadrée : bouton « Insérer une citation », ou paragraphe dont chaque ligne commence par « &gt; » (dernière ligne facultative « &gt; — Nom, fonction »). « [photo 2] » place la photo 2 à cet endroit.
             </p>
           </div>
           <section className="rounded-xl border border-line bg-white p-4 space-y-3">
@@ -387,6 +433,16 @@ export default function EditeurArticlePage() {
             </div>
             <p className="text-[11px] leading-5 text-muted">Utilisez une image dont vous avez le droit de publication et indiquez son crédit ou sa source.</p>
           </section>
+          <PhotosSupplementaires
+            photos={photos}
+            setPhotos={setPhotos}
+            setTexte={setContenu}
+            inserer={insererDansCorps}
+            une={{ url: imageUrl, alt: imageAlt, legende: imageLegende, credit: imageCredit }}
+            setUne={(p) => { setImageUrl(p.url); setImageAlt(p.alt); setImageLegende(p.legende); setImageCredit(p.credit); }}
+            champ={champ}
+            toast={toast.show}
+          />
           <div>
             <label htmlFor="meta" className="block text-[13.5px] font-semibold mb-1.5">Méta-description (référencement)</label>
             <input id="meta" maxLength={300} value={meta} onChange={(e) => setMeta(e.target.value)} className={champ} placeholder="Description pour les moteurs de recherche" />

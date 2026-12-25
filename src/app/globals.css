@@ -81,13 +81,17 @@ body {
 .ticker__item::before { content: "▸"; color: var(--brand); margin-right: 8px; }
 
 /* ---------- Slider ---------- */
+/* Cadre panoramique 1080 × 399 (≈ 2,7:1) : proportions de l'image de référence du
+   Hero (2026-12-25 ; avant 16:9). Même ratio sur téléphone, tablette et ordinateur. */
 .slider {
-  position: relative; aspect-ratio: 16 / 9; overflow: hidden;
+  position: relative; aspect-ratio: 1080 / 399; overflow: hidden;
   background: linear-gradient(135deg, var(--marine), var(--brand-blue));
 }
 .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .9s ease; }
 .slide.active { opacity: 1; }
 .slide img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; animation: none; }
+/* Image d'un autre format (ex. bannière 16:9) : entière, centrée sur le fond marine du cadre */
+.slide img.hero-contenir { object-fit: contain; object-position: 50% 50%; }
 
 /* Photos d'articles recadrées (cartes, à la une, page article) : ancrage vers le haut,
    pour qu'un portrait garde la tête dans le cadre au lieu d'être coupé au front. */
