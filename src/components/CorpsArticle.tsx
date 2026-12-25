@@ -29,7 +29,8 @@ export function Citation({ texte, auteur, fonction }: { texte: string; auteur?: 
 
 /**
  * Corps de l'article dans l'ordre écrit par la rédaction : paragraphes,
- * citations encadrées et photos placées dans le texte (marqueur [photo N]).
+ * citations encadrées, photos placées dans le texte (marqueur [photo N]),
+ * intertitres, listes à puces, séparations et textes en exergue (tribunes).
  */
 export default function CorpsArticle({
   blocs,
@@ -43,7 +44,7 @@ export default function CorpsArticle({
   return (
     <>
       {blocs.map((b, i) => {
-        if (b.type === "paragraphe") {
+        if (b.type === "paragraphe" && !b.emphase) {
           return (
             <p key={i} className="mb-6">
               {b.texte}
@@ -51,6 +52,40 @@ export default function CorpsArticle({
           );
         }
         if (b.type === "citation") return <Citation key={i} texte={b.texte} auteur={b.auteur} fonction={b.fonction} />;
+        if (b.type === "intertitre") {
+          // Intertitre : sans-serif gras, filet rouge (charte), bien détaché du texte
+          return (
+            <h2 key={i} className="intertitre-article font-sans font-extrabold text-ink text-[20px] sm:text-[23px] leading-snug mt-12 mb-5 pl-4 border-l-4 border-brand">
+              {b.texte}
+            </h2>
+          );
+        }
+        if (b.type === "liste") {
+          return (
+            <ul key={i} className="mb-7 pl-6 space-y-3 list-disc marker:text-brand">
+              {b.elements.map((e, k) => <li key={k} className="pl-1">{e}</li>)}
+            </ul>
+          );
+        }
+        if (b.type === "separateur") {
+          // Séparation entre deux parties : filet discret et trois points rouges
+          return (
+            <div key={i} role="separator" aria-hidden="true" className="separateur-article my-12 flex items-center gap-4">
+              <span className="h-px flex-1 bg-line" />
+              <span className="font-sans text-brand tracking-[0.5em] text-[13px]">•••</span>
+              <span className="h-px flex-1 bg-line" />
+            </div>
+          );
+        }
+        if (b.type === "paragraphe" && b.emphase) {
+          // Texte en exergue (slogan, appel final) : sans-serif gras, couleur marine
+          return (
+            <p key={i} className="exergue-article mb-4 font-sans font-extrabold text-marine text-[17px] sm:text-[18px] leading-snug tracking-wide">
+              {b.texte}
+            </p>
+          );
+        }
+        if (b.type !== "photo") return null;
         const photo = photos[b.numero - 2];
         if (!photo) return null;
         return (

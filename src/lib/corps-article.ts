@@ -14,8 +14,15 @@
 //         content: [{ type: "text", text }] },                          // nouveau
 //       { type: "photo", attrs: { numero: 2 | 3 | 4 } },                // nouveau
 //     ],
-//     attrs: { photos: [{ url, alt, legende?, credit? }, …] },          // nouveau
+//     attrs: { photos: [{ url, alt, legende?, credit? }, …],            // nouveau
+//              signature?: { nom, fonction? },  // tribune / opinion signée
+//              lieu?: "Kinshasa" },             // localisation éditoriale
 //   }
+//   Nœuds de mise en forme (2026-12-25, tribunes) — format TipTap standard :
+//     { type: "heading", attrs: { level: 2 }, content: [texte] }   intertitre
+//     { type: "bulletList", content: [listItem…] }                  liste à puces
+//     { type: "horizontalRule" }                                     séparation
+//     paragraphe dont tout le texte porte la marque « bold »         texte en exergue
 //  - la photo 1 reste la « photo à la une » (colonnes image_url, image_alt,
 //    legende, credit) : les anciens articles s'affichent comme avant ;
 //  - attrs.photos contient les photos 2, 3 et 4 (3 au maximum) ;
@@ -27,6 +34,10 @@
 //   > Texte exact de la déclaration
 //   > — Nom de la personne, fonction        ← ligne facultative
 //   [photo 2]                               ← place la photo 2 ici
+//   ## Intertitre                           ← intertitre
+//   - élément 1 / - élément 2               ← liste à puces (toutes les lignes en « - »)
+//   ---                                     ← séparation entre deux parties
+//   **Texte en exergue**                    ← paragraphe mis en valeur
 // =====================================================================
 import { imageAcceptee } from "./images";
 
@@ -45,7 +56,10 @@ export interface PhotoArticle {
 
 /** Bloc du corps tel qu'il est affiché, dans l'ordre de lecture. */
 export type BlocArticle =
-  | { type: "paragraphe"; texte: string }
+  | { type: "paragraphe"; texte: string; emphase?: boolean }
+  | { type: "intertitre"; texte: string }
+  | { type: "liste"; elements: string[] }
+  | { type: "separateur" }
   | { type: "citation"; texte: string; auteur?: string; fonction?: string }
   | { type: "photo"; numero: number };
 
@@ -53,7 +67,28 @@ export type BlocArticle =
 export interface CorpsArticle {
   blocs: BlocArticle[];
   photos: PhotoArticle[];
+  /** Signature personnelle (tribune, opinion) ; absente = « Rédaction » */
+  signature?: SignatureArticle;
+  /** Localisation éditoriale (ex. « Kinshasa ») */
+  lieu?: string;
 }
+
+/** Signature d'un auteur extérieur (tribune, opinion). */
+export interface SignatureArticle {
+  nom: string;
+  fonction?: string;
+}
+
+/** Informations d'article rangées dans le contenu (sans migration de base). */
+export interface MetaArticle {
+  signature?: SignatureArticle;
+  lieu?: string;
+}
+
+/** Limites (mêmes valeurs à la lecture et au contrôle serveur). */
+const SIGNATURE_NOM_MAX = 120;
+const SIGNATURE_FONCTION_MAX = 160;
+const LIEU_MAX = 80;
 
 // ---------------------------------------------------------------------
 // Petits utilitaires
@@ -96,6 +131,35 @@ export function photosDe(contenu: unknown): PhotoArticle[] {
   return photos;
 }
 
+/** Signature et localisation rangées dans le contenu (valeurs nettoyées, bornées). */
+export function metaDe(contenu: unknown): MetaArticle {
+  if (!estObjet(contenu) || !estObjet(contenu.attrs)) return {};
+  const meta: MetaArticle = {};
+  const sig = contenu.attrs.signature;
+  if (estObjet(sig)) {
+    const nom = facultatif(sig.nom, SIGNATURE_NOM_MAX);
+    if (nom && nom.length >= 2) meta.signature = { nom, fonction: facultatif(sig.fonction, SIGNATURE_FONCTION_MAX) };
+  }
+  const lieu = facultatif(contenu.attrs.lieu, LIEU_MAX);
+  if (lieu) meta.lieu = lieu;
+  return meta;
+}
+
+/** Paragraphe TipTap entièrement en gras = texte en exergue. */
+function estEnExergue(noeud: Record<string, unknown>): boolean {
+  const enfants = Array.isArray(noeud.content) ? noeud.content.filter(estObjet) : [];
+  return enfants.length > 0 && enfants.every((m) =>
+    !texteDe(m.text).trim() || (Array.isArray(m.marks) && m.marks.some((k) => estObjet(k) && k.type === "bold")));
+}
+
+/** Éléments d'une liste TipTap (bulletList / orderedList → listItem → paragraph). */
+function elementsDeListe(noeud: Record<string, unknown>): string[] {
+  const items = Array.isArray(noeud.content) ? noeud.content.filter(estObjet) : [];
+  return items
+    .map((item) => (Array.isArray(item.content) ? item.content.filter(estObjet).map(texteDesEnfants).join(" ").trim() : ""))
+    .filter(Boolean);
+}
+
 /**
  * Lit le corps stocké (TipTap, { blocs: [...] }, texte brut — mêmes formats
  * que la lecture historique) et renvoie les blocs dans l'ordre de lecture.
@@ -106,8 +170,9 @@ export function photosDe(contenu: unknown): PhotoArticle[] {
  */
 export function lireCorps(contenu: unknown): CorpsArticle {
   const photos = photosDe(contenu);
+  const meta = metaDe(contenu);
   const blocs: BlocArticle[] = [];
-  if (!contenu) return { blocs, photos };
+  if (!contenu) return { blocs, photos, ...meta };
 
   if (typeof contenu === "string") {
     const t = contenu.trim();
@@ -119,7 +184,16 @@ export function lireCorps(contenu: unknown): CorpsArticle {
       if (!estObjet(n)) continue;
       if (n.type === "paragraph") {
         const t = texteDesEnfants(n);
-        if (t) blocs.push({ type: "paragraphe", texte: t });
+        if (t) blocs.push(estEnExergue(n) ? { type: "paragraphe", texte: t, emphase: true } : { type: "paragraphe", texte: t });
+      } else if (n.type === "heading") {
+        const t = texteDesEnfants(n);
+        if (t) blocs.push({ type: "intertitre", texte: t });
+      } else if (n.type === "bulletList" || n.type === "orderedList") {
+        const elements = elementsDeListe(n);
+        if (elements.length) blocs.push({ type: "liste", elements });
+      } else if (n.type === "horizontalRule") {
+        // Pas de séparation en tête ni deux à la suite
+        if (blocs.length && blocs[blocs.length - 1].type !== "separateur") blocs.push({ type: "separateur" });
       } else if (n.type === "citation") {
         const t = texteDesEnfants(n);
         const attrs = estObjet(n.attrs) ? n.attrs : {};
@@ -156,7 +230,7 @@ export function lireCorps(contenu: unknown): CorpsArticle {
       blocs[i] = { type: "citation", texte: sansGuillemets(b.texte) };
     }
   }
-  return { blocs, photos };
+  return { blocs, photos, ...meta };
 }
 
 /** Numéros des photos placées dans le texte. */
@@ -181,8 +255,30 @@ function noeudDe(bloc: string): Record<string, unknown> | null {
   if (!t) return null;
   const marqueur = reMarqueurPhoto.exec(t);
   if (marqueur) return { type: "photo", attrs: { numero: Number(marqueur[1]) } };
+  // Séparation entre deux parties : « --- » seul
+  if (/^-{3,}$/.test(t)) return { type: "horizontalRule" };
+  // Intertitre : « ## Texte » sur une seule ligne
+  const intertitre = /^##\s+(.+)$/.exec(t);
+  if (intertitre && !t.includes("\n")) {
+    return { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: intertitre[1].trim() }] };
+  }
+  // Texte en exergue : « **Texte** » (tout le paragraphe)
+  const exergue = /^\*\*([\s\S]+)\*\*$/.exec(t);
+  if (exergue && !exergue[1].includes("**")) {
+    return { type: "paragraph", content: [{ type: "text", text: exergue[1].trim(), marks: [{ type: "bold" }] }] };
+  }
 
   const lignes = t.split("\n").map((l) => l.trim());
+  // Liste à puces : toutes les lignes commencent par « - » (ou « • »)
+  if (lignes.every((l) => /^[-•]\s+\S/.test(l))) {
+    return {
+      type: "bulletList",
+      content: lignes.map((l) => ({
+        type: "listItem",
+        content: [{ type: "paragraph", content: [{ type: "text", text: l.replace(/^[-•]\s+/, "").trim() }] }],
+      })),
+    };
+  }
   if (lignes.every((l) => l.startsWith(">"))) {
     // Citation : lignes « > … » ; la dernière peut être « > — Nom, fonction »
     const contenuLignes = lignes.map((l) => l.replace(/^>\s?/, "").trim()).filter(Boolean);
@@ -211,7 +307,7 @@ function noeudDe(bloc: string): Record<string, unknown> | null {
  * Sans photo supplémentaire, le résultat est identique à l'ancien format
  * (aucun champ attrs) : rien ne change pour les articles simples.
  */
-export function versDoc(texte: string, photos: PhotoArticle[] = []): Record<string, unknown> {
+export function versDoc(texte: string, photos: PhotoArticle[] = [], meta: MetaArticle = {}): Record<string, unknown> {
   const content = texte
     .replace(/\r\n/g, "\n")
     .split(/\n{2,}/)
@@ -227,7 +323,15 @@ export function versDoc(texte: string, photos: PhotoArticle[] = []): Record<stri
       return photo;
     })
     .filter((p) => p.url);
-  if (propres.length) doc.attrs = { photos: propres };
+  const attrs: Record<string, unknown> = {};
+  if (propres.length) attrs.photos = propres;
+  const nom = meta.signature?.nom.trim();
+  if (nom) {
+    attrs.signature = meta.signature?.fonction?.trim() ? { nom, fonction: meta.signature.fonction.trim() } : { nom };
+  }
+  if (meta.lieu?.trim()) attrs.lieu = meta.lieu.trim();
+  // Sans photo, signature ni lieu : document identique à l'ancien format
+  if (Object.keys(attrs).length) doc.attrs = attrs;
   return doc;
 }
 
@@ -247,7 +351,15 @@ export function versTexte(contenu: unknown): string {
       // Texte saisi tel quel (sans retouche : un paragraphe « … » reste un paragraphe)
       const enfants = Array.isArray(n.content) ? n.content : [];
       const t = enfants.map((m) => (estObjet(m) ? texteDe(m.text) : "")).join("");
-      if (t.trim()) parties.push(t);
+      if (t.trim()) parties.push(estEnExergue(n) ? `**${t.trim()}**` : t);
+    } else if (n.type === "heading") {
+      const t = texteDesEnfants(n);
+      if (t) parties.push(`## ${t}`);
+    } else if (n.type === "bulletList" || n.type === "orderedList") {
+      const elements = elementsDeListe(n);
+      if (elements.length) parties.push(elements.map((e) => `- ${e}`).join("\n"));
+    } else if (n.type === "horizontalRule") {
+      parties.push("---");
     } else if (n.type === "citation") {
       const t = texteDesEnfants(n);
       if (!t) continue;
@@ -292,6 +404,16 @@ export function retirerMarqueur(texte: string, numero: number): string {
 export function erreurPhotosContenu(contenu: unknown): string | null {
   if (!estObjet(contenu) || contenu.attrs === undefined) return null;
   if (!estObjet(contenu.attrs)) return "contenu.attrs invalide";
+  const { signature, lieu } = contenu.attrs;
+  if (signature !== undefined) {
+    if (!estObjet(signature)) return "signature invalide";
+    const nom = texteDe(signature.nom).trim();
+    if (nom.length < 2 || nom.length > SIGNATURE_NOM_MAX) return `signature : nom de 2 à ${SIGNATURE_NOM_MAX} caractères`;
+    if (signature.fonction !== undefined && (typeof signature.fonction !== "string" || signature.fonction.length > SIGNATURE_FONCTION_MAX)) {
+      return `signature : fonction de ${SIGNATURE_FONCTION_MAX} caractères au plus`;
+    }
+  }
+  if (lieu !== undefined && (typeof lieu !== "string" || lieu.length > LIEU_MAX)) return `lieu : ${LIEU_MAX} caractères au plus`;
   const photos = contenu.attrs.photos;
   if (photos === undefined) return null;
   if (!Array.isArray(photos)) return "photos invalides";

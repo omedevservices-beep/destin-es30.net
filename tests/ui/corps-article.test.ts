@@ -147,3 +147,71 @@ describe("photos 2 à 4", () => {
     expect(retirerMarqueur("[photo 3]", 3)).toBe("");
   });
 });
+
+// ---------------------------------------------------------------------
+// Tribunes (2026-12-25) : intertitres, listes, séparation, exergue,
+// signature personnelle et localisation — sans toucher au texte de l'auteur.
+// ---------------------------------------------------------------------
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { metaDe } from "@/lib/corps-article";
+
+describe("mise en forme des tribunes", () => {
+  const texte = readFileSync(path.resolve(__dirname, "../fixtures/tribune-mise-en-forme.txt"), "utf8").replace(/\r\n/g, "\n").trim();
+
+  it("aller-retour éditeur : texte identique, caractère pour caractère", () => {
+    expect(versTexte(versDoc(texte))).toBe(texte);
+  });
+
+  it("structure lue : intertitre, liste de 5 éléments, séparation, exergues, paragraphes", () => {
+    const { blocs } = lireCorps(versDoc(texte));
+    const compte = (t: string) => blocs.filter((b) => b.type === t).length;
+    expect(compte("intertitre")).toBe(1);
+    expect(compte("separateur")).toBe(1);
+    expect(compte("citation")).toBe(0); // aucune exigence transformée en citation
+    const liste = blocs.find((b) => b.type === "liste");
+    expect(liste && liste.type === "liste" && liste.elements.length).toBe(5);
+    expect(blocs.filter((b) => b.type === "paragraphe" && b.emphase).length).toBe(3);
+    // La séparation précède l'intertitre de la partie « audit »
+    const i = blocs.findIndex((b) => b.type === "separateur");
+    expect(blocs[i + 1]).toEqual({ type: "intertitre", texte: "EXIGENCE DE TRANSPARENCE : POUR UN AUDIT INDÉPENDANT DE LA TASK FORCE" });
+  });
+
+  it("aucun mot perdu : tout le texte de l'auteur se retrouve dans les blocs", () => {
+    const { blocs } = lireCorps(versDoc(texte));
+    const lu = blocs.flatMap((b) => (b.type === "liste" ? b.elements : "texte" in b ? [b.texte] : [])).join(" ");
+    const mots = (t: string) => t.replace(/^##\s|^- |\*\*|^---$/gm, "").split(/\s+/).filter(Boolean);
+    expect(mots(lu)).toEqual(mots(texte));
+  });
+
+  it("signature et lieu : stockés, relus, bornés et contrôlés par le serveur", () => {
+    const doc = versDoc("Texte.", [], { signature: { nom: "Prince Kinana", fonction: "Président du MND" }, lieu: "Kinshasa" });
+    expect(metaDe(doc)).toEqual({ signature: { nom: "Prince Kinana", fonction: "Président du MND" }, lieu: "Kinshasa" });
+    expect(lireCorps(doc)).toMatchObject({ signature: { nom: "Prince Kinana" }, lieu: "Kinshasa" });
+    expect(erreurPhotosContenu(doc)).toBeNull();
+    expect(erreurPhotosContenu({ attrs: { signature: { nom: "X" } } })).toMatch(/signature/);
+    expect(erreurPhotosContenu({ attrs: { lieu: "x".repeat(81) } })).toMatch(/lieu/);
+    // Sans signature ni lieu : ancien format strict (pas d'attrs)
+    expect(versDoc("Texte.", [], {})).not.toHaveProperty("attrs");
+  });
+
+  it("formats TipTap standards lus (heading, bulletList, horizontalRule, gras)", () => {
+    const { blocs } = lireCorps({
+      type: "doc",
+      content: [
+        { type: "horizontalRule" }, // ignorée en tête
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Titre" }] },
+        { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }] }] },
+        { type: "horizontalRule" },
+        { type: "horizontalRule" }, // pas deux séparations à la suite
+        { type: "paragraph", content: [{ type: "text", text: "Fort", marks: [{ type: "bold" }] }] },
+      ],
+    });
+    expect(blocs).toEqual([
+      { type: "intertitre", texte: "Titre" },
+      { type: "liste", elements: ["a"] },
+      { type: "separateur" },
+      { type: "paragraphe", texte: "Fort", emphase: true },
+    ]);
+  });
+});

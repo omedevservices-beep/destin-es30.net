@@ -9,7 +9,7 @@ import { supprimerArticle } from "@/lib/suppression-article";
 import { useToast } from "@/components/Toast";
 import type { Rubrique, Session, StatutArticle } from "@/lib/types";
 import { imageAcceptee } from "@/lib/images";
-import { photosDe, versDoc, versTexte, type PhotoArticle } from "@/lib/corps-article";
+import { metaDe, photosDe, versDoc, versTexte, type PhotoArticle } from "@/lib/corps-article";
 import InsertionCitation from "./InsertionCitation";
 import PhotosSupplementaires from "./PhotosSupplementaires";
 
@@ -54,6 +54,10 @@ export default function EditeurArticlePage() {
   const [uploadEnCours, setUploadEnCours] = useState(false);
   // Photos 2 à 4 (la photo 1 est la photo à la une)
   const [photos, setPhotos] = useState<PhotoArticle[]>([]);
+  // Tribune / opinion signée : nom et fonction de l'auteur, localisation éditoriale
+  const [signatureNom, setSignatureNom] = useState("");
+  const [signatureFonction, setSignatureFonction] = useState("");
+  const [lieu, setLieu] = useState("");
   // Zone de texte du corps : sert à insérer citations et photos à l'emplacement du curseur
   const zoneCorps = useRef<HTMLTextAreaElement>(null);
   // Dernière position du curseur dans le corps : un clic sur un bouton
@@ -82,6 +86,10 @@ export default function EditeurArticlePage() {
     setChapeau(a.chapo);
     setContenu(versTexte(a.contenu));
     setPhotos(photosDe(a.contenu).map((p) => ({ ...p, legende: p.legende ?? "", credit: p.credit ?? "" })));
+    const meta = metaDe(a.contenu);
+    setSignatureNom(meta.signature?.nom ?? "");
+    setSignatureFonction(meta.signature?.fonction ?? "");
+    setLieu(meta.lieu ?? "");
     setRubrique(a.rubrique_slug);
     setType(a.type);
     setMeta(a.meta_description ?? "");
@@ -241,7 +249,10 @@ export default function EditeurArticlePage() {
   ) => ({
     titre: titre.trim(),
     chapo: chapeau.trim(),
-    contenu: versDoc(contenu, supplementaires),
+    contenu: versDoc(contenu, supplementaires, {
+      signature: signatureNom.trim() ? { nom: signatureNom.trim(), fonction: signatureFonction.trim() || undefined } : undefined,
+      lieu: lieu.trim() || undefined,
+    }),
     rubrique,
     type,
     urgent: urgence,
@@ -395,7 +406,7 @@ export default function EditeurArticlePage() {
               placeholder={"Paragraphes séparés par une ligne vide…\n\nPremier paragraphe.\n\nSecond paragraphe."}
             />
             <p className="text-[12px] text-muted mt-1">
-              {contenu.split(/\s+/).filter(Boolean).length} mots · Citation encadrée : bouton « Insérer une citation », ou paragraphe dont chaque ligne commence par « &gt; » (dernière ligne facultative « &gt; — Nom, fonction »). « [photo 2] » place la photo 2 à cet endroit.
+              {contenu.split(/\s+/).filter(Boolean).length} mots · Citation encadrée : bouton « Insérer une citation », ou paragraphe dont chaque ligne commence par « &gt; » (dernière ligne facultative « &gt; — Nom, fonction »). « [photo 2] » place la photo 2 à cet endroit. « ## Texte » : intertitre · lignes « - … » : liste à puces · « --- » : séparation entre deux parties · « **Texte** » : texte en exergue.
             </p>
           </div>
           <section className="rounded-xl border border-line bg-white p-4 space-y-3">
@@ -438,6 +449,28 @@ export default function EditeurArticlePage() {
               </div>
             </div>
             <p className="text-[11px] leading-5 text-muted">Utilisez une image dont vous avez le droit de publication et indiquez son crédit ou sa source.</p>
+          </section>
+          <section className="rounded-[10px] border border-line bg-white p-5 space-y-3" aria-labelledby="titre-signature">
+            <div>
+              <h2 id="titre-signature" className="font-bold text-[15px]">Signature (tribune, opinion)</h2>
+              <p className="text-[12.5px] text-muted mt-1">
+                Laissez vide pour un article de la rédaction (« By Rédaction »). Pour une tribune, le nom remplace « Rédaction » et la signature s’affiche à la fin du texte.
+              </p>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="signature-nom" className="block text-[12.5px] font-semibold mb-1">Nom de l’auteur</label>
+                <input id="signature-nom" maxLength={120} value={signatureNom} onChange={(e) => setSignatureNom(e.target.value)} className={champ} placeholder="Ex. Prince Kinana" />
+              </div>
+              <div>
+                <label htmlFor="signature-fonction" className="block text-[12.5px] font-semibold mb-1">Fonction</label>
+                <input id="signature-fonction" maxLength={160} value={signatureFonction} onChange={(e) => setSignatureFonction(e.target.value)} className={champ} placeholder="Ex. Président du MND" />
+              </div>
+              <div>
+                <label htmlFor="lieu" className="block text-[12.5px] font-semibold mb-1">Lieu (localisation)</label>
+                <input id="lieu" maxLength={80} value={lieu} onChange={(e) => setLieu(e.target.value)} className={champ} placeholder="Ex. Kinshasa" />
+              </div>
+            </div>
           </section>
           <PhotosSupplementaires
             photos={photos}

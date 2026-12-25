@@ -49,7 +49,9 @@ describe("signature publique « Rédaction »", () => {
     expect(SIGNATURE_PUBLIQUE).toBe("Rédaction");
     expect(SIGNATURE_STRUCTUREE).toContain("Rédaction");
     const contenu = lire("src/lib/server/contenu.ts");
-    expect(contenu).toMatch(/auteur:\s*SIGNATURE_PUBLIQUE/);
+    // « Rédaction » par défaut ; seule une tribune / opinion signée garde le nom
+    // de son auteur (demande du fondateur, 2026-12-25 : tribune de Prince Kinana)
+    expect(contenu).toMatch(/auteur:\s*signature\?\.nom \?\? SIGNATURE_PUBLIQUE/);
   });
   it("ligne d'attribution « Le <date> | <heure> | By <signature> »", () => {
     const page = lire("src/app/article/[slug]/page.tsx");

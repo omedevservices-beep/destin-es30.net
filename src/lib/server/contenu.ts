@@ -62,21 +62,26 @@ const SELECT_ARTICLE = `
 function versArticle(l: LigneArticle): Article {
   // Corps lu par la règle commune (src/lib/corps-article.ts) : paragraphes,
   // citations et photos placées, DANS L'ORDRE où la rédaction les a écrits.
-  const { blocs, photos } = lireCorps(l.contenu);
+  const { blocs, photos, signature, lieu } = lireCorps(l.contenu);
   return {
     id: l.id,
     slug: l.slug,
     titre: l.titre,
     chapeau: l.chapo,
     // Texte brut (paragraphes + citations) : temps de lecture, recherche…
-    contenu: blocs.flatMap((b) => (b.type === "photo" ? [] : [b.texte])),
+    contenu: blocs.flatMap((b) =>
+      b.type === "photo" || b.type === "separateur" ? [] : b.type === "liste" ? b.elements : [b.texte],
+    ),
     blocs,
     photos,
     rubrique: l.rubrique_slug,
     badge: l.urgent ? "Urgent" : l.rubrique_nom,
-    // Signature publique uniforme « Rédaction » (affichage seulement : le compte
-    // auteur, auteur_nom et les profils restent inchangés en base).
-    auteur: SIGNATURE_PUBLIQUE,
+    // Signature publique : « Rédaction » pour les articles de la rédaction
+    // (affichage seulement : le compte auteur et les profils restent inchangés).
+    // Une tribune ou une opinion signée garde le nom de son auteur (2026-12-25).
+    auteur: signature?.nom ?? SIGNATURE_PUBLIQUE,
+    signature,
+    lieu,
     type_contenu: l.type,
     statut: l.statut as Article["statut"],
     urgent: l.urgent,

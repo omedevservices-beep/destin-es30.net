@@ -122,7 +122,10 @@ export default async function ArticlePage({ params }: Params) {
     // Toutes les photos de l'article (référencement : Google Actualités en choisit une)
     ...(photosTete.length || article.photos.length ? { image: [...new Set([...(article.image ? [article.image] : []), ...article.photos.map((p) => p.url)])] } : {}),
     // Signature publique : la rédaction (organisation), jamais un compte individuel
-    author: { "@type": "Organization", name: SIGNATURE_STRUCTUREE },
+    // Tribune / opinion signée : l'auteur est une personne ; sinon la rédaction
+    author: article.signature
+      ? { "@type": "Person", name: article.signature.nom, ...(article.signature.fonction ? { jobTitle: article.signature.fonction } : {}) }
+      : { "@type": "Organization", name: SIGNATURE_STRUCTUREE },
     publisher: { "@type": "NewsMediaOrganization", name: "DESTINÉES30.NET", url: base || undefined },
     mainEntityOfPage: `${base}/article/${article.slug}`,
     articleSection: nomRubrique,
@@ -163,6 +166,8 @@ export default async function ArticlePage({ params }: Params) {
                 {/* Présentation demandée (2026-12-25) : « Le 25 Déc 2026 | 08:17 | By Rédaction »,
                     avec la date et l'heure réelles de publication de l'article. */}
                 <span>
+                  {/* Localisation éditoriale éventuelle : « Kinshasa | Le … » */}
+                  {article.lieu && <><strong className="font-semibold uppercase">{article.lieu}</strong> | </>}
                   Le{" "}
                   <time dateTime={article.publie_le}>
                     {formatDate(article.publie_le)} | {formatHeure(article.publie_le)}
@@ -190,7 +195,22 @@ export default async function ArticlePage({ params }: Params) {
             <p className="font-bold italic mb-6">{article.chapeau}</p>
             {/* Paragraphes, citations et photos placées, dans l'ordre de la rédaction */}
             <CorpsArticle blocs={article.blocs} photos={article.photos} badge={badge} />
-            <p className="font-bold italic mt-8">{article.auteur}</p>
+            {article.signature ? (
+              <>
+                {/* Signature institutionnelle de l'auteur (tribune / opinion) */}
+                <p className="signature-article font-sans mt-10 pt-5 border-t border-line text-[17px] leading-snug">
+                  <strong className="font-extrabold text-ink">{article.signature.nom}</strong>
+                  {article.signature.fonction && <span className="text-muted"> — {article.signature.fonction}</span>}
+                </p>
+                {article.type_contenu === "opinion" && (
+                  <p className="font-sans mt-4 text-[13px] italic text-muted">
+                    Tribune : les opinions exprimées dans ce texte n’engagent que leur auteur.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="font-bold italic mt-8">{article.auteur}</p>
+            )}
 
             {article.rectifie_le && (
               <p role="note" className="mt-6 font-sans text-[13.5px] leading-relaxed bg-amber-50 border border-amber-300 text-amber-900 px-3.5 py-2.5 rounded">
