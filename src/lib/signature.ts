@@ -31,3 +31,10 @@ export function masquerCompteAuteur<T extends { auteur_nom?: unknown; auteur_id?
   void _id;
   return { ...reste, auteur_nom: SIGNATURE_PUBLIQUE } as T;
 }
+
+/**
+ * Numéro de la rédaction, affiché à la fin de chaque article signé « Rédaction »
+ * (demande du fondateur, 2026-12-25) : « Rédaction : +243822909799 ».
+ * Forme internationale (E.164) pour le lien d'appel « tel: ».
+ */
+export const TELEPHONE_REDACTION = "+243822909799";

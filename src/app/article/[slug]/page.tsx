@@ -15,7 +15,7 @@ import ArticleComments from "./ArticleComments";
 import CompteurVue from "./CompteurVue";
 import { jetonVue } from "@/lib/server/vues";
 import { jetonCommentaire } from "@/lib/server/commentaires";
-import { SIGNATURE_STRUCTUREE } from "@/lib/signature";
+import { SIGNATURE_STRUCTUREE, TELEPHONE_REDACTION } from "@/lib/signature";
 import { APERCU_HAUTEUR, APERCU_LARGEUR, versionPhoto } from "@/lib/server/apercu-partage";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -208,7 +208,14 @@ export default async function ArticlePage({ params }: Params) {
                 )}
               </>
             ) : (
-              <p className="font-bold italic mt-8">{article.auteur}</p>
+              // Fin d'un article de la rédaction : « Rédaction : +243822909799 » (2026-12-25),
+              // numéro cliquable pour appeler depuis un téléphone.
+              <p className="font-bold italic mt-8">
+                {article.auteur} :{" "}
+                <a href={`tel:${TELEPHONE_REDACTION}`} className="hover:text-brand underline-offset-4 hover:underline">
+                  {TELEPHONE_REDACTION}
+                </a>
+              </p>
             )}
 
             {article.rectifie_le && (

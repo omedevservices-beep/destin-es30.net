@@ -60,3 +60,11 @@ describe("cache public après une mise à jour", () => {
     expect(src).toMatch(/unstable_cache\(lecture, \["contenu", FORME_CACHE, cle\]/);
   });
 });
+
+describe("fin d'article de la rédaction", () => {
+  it("« Rédaction : +243822909799 », numéro cliquable", () => {
+    const src = lire("src/app/article/[slug]/page.tsx");
+    expect(lire("src/lib/signature.ts")).toMatch(/TELEPHONE_REDACTION = "\+243822909799"/);
+    expect(src).toMatch(/\{article\.auteur\} :\{" "\}\s*<a href=\{`tel:\$\{TELEPHONE_REDACTION\}`\}/);
+  });
+});
