@@ -7,7 +7,7 @@ import { unstable_cache } from "next/cache";
 import { anon } from "./db";
 import { DUREE_CACHE_PUBLIC, TAG_CONTENU_PUBLIC } from "./cache-public";
 import type { Article, Commentaire, Rubrique } from "../types";
-import { SIGNATURE_PUBLIQUE } from "../signature";
+import { SIGNATURE_PUBLIQUE, signatureAffichee } from "../signature";
 import { lireCorps } from "../corps-article";
 
 /**
@@ -75,7 +75,10 @@ const SELECT_ARTICLE = `
 function versArticle(l: LigneArticle): Article {
   // Corps lu par la règle commune (src/lib/corps-article.ts) : paragraphes,
   // citations et photos placées, DANS L'ORDRE où la rédaction les a écrits.
-  const { blocs, photos, signature, lieu } = lireCorps(l.contenu);
+  const { blocs, photos, signature: signatureSaisie, lieu } = lireCorps(l.contenu);
+  // Signature nommée affichée seulement pour une tribune (type « opinion ») ;
+  // tout autre article est signé « Rédaction » (règle unique du 2026-12-25).
+  const signature = signatureAffichee(l.type, signatureSaisie);
   return {
     id: l.id,
     slug: l.slug,
@@ -91,7 +94,7 @@ function versArticle(l: LigneArticle): Article {
     badge: l.urgent ? "Urgent" : l.rubrique_nom,
     // Signature publique : « Rédaction » pour les articles de la rédaction
     // (affichage seulement : le compte auteur et les profils restent inchangés).
-    // Une tribune ou une opinion signée garde le nom de son auteur (2026-12-25).
+    // Seule une tribune signée garde le nom de son auteur (2026-12-25).
     auteur: signature?.nom ?? SIGNATURE_PUBLIQUE,
     signature,
     lieu,

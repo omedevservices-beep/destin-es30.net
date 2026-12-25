@@ -10,3 +10,24 @@ export const SIGNATURE_PUBLIQUE = "Rédaction";
 
 /** Nom de l'éditeur pour les données structurées (schema.org). */
 export const SIGNATURE_STRUCTUREE = "Rédaction DESTINÉES30.NET";
+
+/**
+ * Règle unique de la signature publique (décision du fondateur, 2026-12-25) :
+ * « By Rédaction » sur tous les articles, sans exception, SAUF une tribune
+ * (type « opinion ») dont la signature nommée a été saisie et validée dans
+ * l'éditeur (ex. Prince Kinana). Une signature saisie sur un article d'un
+ * autre type (fait, analyse) reste en base mais n'est pas affichée.
+ */
+export function signatureAffichee<S extends { nom: string }>(type: string, signature: S | undefined): S | undefined {
+  return type === "opinion" && signature?.nom?.trim() ? signature : undefined;
+}
+
+/**
+ * Réponse publique des API : un visiteur non connecté ne reçoit jamais le nom
+ * ni l'identifiant du compte qui a rédigé ou publié l'article.
+ */
+export function masquerCompteAuteur<T extends { auteur_nom?: unknown; auteur_id?: unknown }>(ligne: T): T {
+  const { auteur_id: _id, ...reste } = ligne;
+  void _id;
+  return { ...reste, auteur_nom: SIGNATURE_PUBLIQUE } as T;
+}

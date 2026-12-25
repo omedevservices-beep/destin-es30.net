@@ -7,6 +7,7 @@
 import { avecRole } from "@/lib/server/db";
 import { erreur, erreurZod, json, versHttp } from "@/lib/server/http";
 import { lireJWT } from "@/lib/server/jwt";
+import { masquerCompteAuteur } from "@/lib/signature";
 import { schemaArticleCreer, schemaPagination } from "@/lib/server/zod";
 
 export const runtime = "nodejs";
@@ -43,7 +44,8 @@ export async function GET(requete: Request): Promise<Response> {
     );
 
     return json({
-      articles: articles.rows,
+      // Visiteur non connecté : ni nom ni identifiant du compte auteur (2026-12-25)
+      articles: session ? articles.rows : articles.rows.map(masquerCompteAuteur),
       page,
       limite,
       total: articles.rows.length === limite ? page * limite + 1 : decalage + articles.rows.length,

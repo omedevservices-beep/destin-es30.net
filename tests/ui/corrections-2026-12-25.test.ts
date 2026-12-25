@@ -53,10 +53,11 @@ describe("signature publique « Rédaction »", () => {
     // de son auteur (demande du fondateur, 2026-12-25 : tribune de Prince Kinana)
     expect(contenu).toMatch(/auteur:\s*signature\?\.nom \?\? SIGNATURE_PUBLIQUE/);
   });
-  it("ligne d'attribution « Le <date> | <heure> | By <signature> »", () => {
+  // Format remplacé le 2026-12-25 par la règle unique « By Rédaction | <date> | <heure> »
+  it("ligne d'attribution « By <signature> | <date> | <heure> »", () => {
     const page = lire("src/app/article/[slug]/page.tsx");
     expect(page).not.toMatch(/Par \{article\.auteur\} : le/);
-    expect(page).toMatch(/Le\{" "\}[\s\S]*formatDate\(article\.publie_le\)\} \| \{formatHeure\(article\.publie_le\)\}[\s\S]*\| By \{article\.auteur\}/);
+    expect(page).toMatch(/By \{article\.auteur\} \|\{" "\}[\s\S]*\{formatDate\(article\.publie_le\)\} \| \{formatHeure\(article\.publie_le\)\}/);
     // Carte « à la une » de l'accueil : « By Rédaction | <date> | <heure> »
     const accueil = lire("src/app/page.tsx");
     expect(accueil).toMatch(/By <span[^>]*>\{article\.auteur\}<\/span> \|\{" "\}[\s\S]*\{formatDate\(article\.publie_le\)\} \| \{formatHeure\(article\.publie_le\)\}/);

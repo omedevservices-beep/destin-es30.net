@@ -454,7 +454,7 @@ export default function EditeurArticlePage() {
             <div>
               <h2 id="titre-signature" className="font-bold text-[15px]">Signature (tribune, opinion)</h2>
               <p className="text-[12.5px] text-muted mt-1">
-                Laissez vide pour un article de la rédaction (« By Rédaction »). Pour une tribune, le nom remplace « Rédaction » et la signature s’affiche à la fin du texte.
+                Tout article est signé « By Rédaction ». Le nom saisi ici n’apparaît que pour une tribune (type « Opinion ») : il remplace alors « Rédaction » et la signature s’affiche à la fin du texte.
               </p>
             </div>
             <div className="grid sm:grid-cols-3 gap-2">

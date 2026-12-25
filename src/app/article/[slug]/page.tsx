@@ -163,16 +163,15 @@ export default async function ArticlePage({ params }: Params) {
                   <circle cx="12" cy="7.5" r="4.5" />
                   <path d="M3 22c0-5 4-8 9-8s9 3 9 8z" />
                 </svg>
-                {/* Présentation demandée (2026-12-25) : « Le 25 Déc 2026 | 08:17 | By Rédaction »,
-                    avec la date et l'heure réelles de publication de l'article. */}
+                {/* Présentation unique (décision du 2026-12-25) : « By Rédaction | 25 Déc 2026 | 08:17 »,
+                    dans cet ordre, avec la date et l'heure réelles de publication. */}
                 <span>
-                  {/* Localisation éditoriale éventuelle : « Kinshasa | Le … » */}
-                  {article.lieu && <><strong className="font-semibold uppercase">{article.lieu}</strong> | </>}
-                  Le{" "}
+                  By {article.auteur} |{" "}
                   <time dateTime={article.publie_le}>
                     {formatDate(article.publie_le)} | {formatHeure(article.publie_le)}
-                  </time>{" "}
-                  | By {article.auteur}
+                  </time>
+                  {/* Localisation éditoriale éventuelle, après l'heure : « … | 08:17 | KINSHASA » */}
+                  {article.lieu && <> | <strong className="font-semibold uppercase">{article.lieu}</strong></>}
                 </span>
                 {article.type_contenu !== "fait" && (
                   <span className="text-[11px] font-bold uppercase tracking-wide text-brand-blue border border-brand-blue/40 px-1.5 py-px rounded-sm">

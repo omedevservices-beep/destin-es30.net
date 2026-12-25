@@ -7,6 +7,7 @@
 import { avecRole } from "@/lib/server/db";
 import { erreur, erreurZod, json, versHttp } from "@/lib/server/http";
 import { lireJWT } from "@/lib/server/jwt";
+import { masquerCompteAuteur } from "@/lib/signature";
 import { schemaArticleMaj } from "@/lib/server/zod";
 import { invaliderContenuPublic } from "@/lib/server/cache-public";
 
@@ -35,7 +36,8 @@ export async function GET(requete: Request, { params }: Params): Promise<Respons
       ),
     );
     if (!lignes.rows.length) return erreur("Article introuvable", 404);
-    return json({ article: lignes.rows[0] });
+    // Visiteur non connecté : ni nom ni identifiant du compte auteur (2026-12-25)
+    return json({ article: session ? lignes.rows[0] : masquerCompteAuteur(lignes.rows[0]) });
   } catch (e) {
     return versHttp(e);
   }
