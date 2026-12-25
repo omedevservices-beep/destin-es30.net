@@ -28,13 +28,24 @@ export function imageAcceptee(valeur: string): boolean {
  *    produite à l'envoi par /api/media (largeur max de la principale : 1 600 px).
  * Renvoie undefined quand aucune variante n'est connue (l'image seule est utilisée).
  */
-export function variantesImage(src: string): string | undefined {
+/**
+ * `largeur` (facultative) : largeur réelle de la photo en pixels. Sans elle, une
+ * photo de la médiathèque est annoncée à 1600 px (taille maximale du traitement) ;
+ * une photo plus petite était alors crue plus grande qu'elle n'est, et le
+ * navigateur l'affichait réduite en taille automatique (constaté le 2026-12-25 :
+ * portrait 720 px affiché à 176 px de large).
+ */
+export function variantesImage(src: string, largeur?: number): string | undefined {
   const hero = /^(\/Assets\/hero\/hero\d+)\.webp$/.exec(src);
   if (hero) return `${hero[1]}-400.webp 400w, ${src} 1200w`;
   // Visuels du Hero « nouveau » : la largeur réelle est dans le nom (hero-n1-1080.webp)
   const heroNouveau = /^(\/Assets\/hero\/nouveau\/hero-n\d+)-(\d+)\.webp$/.exec(src);
   if (heroNouveau) return `${heroNouveau[1]}-400.webp 400w, ${src} ${heroNouveau[2]}w`;
   const media = /^(.*\/medias\/)(?!thumbs\/)([^/]+\.webp)$/.exec(src);
-  if (media) return `${media[1]}thumbs/${media[2]} 400w, ${src} 1600w`;
+  if (media) {
+    const reelle = largeur && largeur > 0 ? Math.round(largeur) : 1600;
+    // Miniature : 400 px de large, ou la largeur de la photo si elle est plus petite
+    return `${media[1]}thumbs/${media[2]} ${Math.min(400, reelle)}w, ${src} ${reelle}w`;
+  }
   return undefined;
 }

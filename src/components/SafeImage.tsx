@@ -100,7 +100,7 @@ export default function SafeImage({
     <img
       ref={imgRef}
       src={current}
-      srcSet={current === src ? variantesImage(current) : undefined}
+      srcSet={current === src ? variantesImage(current, largeur) : undefined}
       sizes={sizes}
       alt={alt}
       width={current === src ? largeur : undefined}

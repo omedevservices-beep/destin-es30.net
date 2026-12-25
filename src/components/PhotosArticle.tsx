@@ -28,10 +28,10 @@ const RATIO_RANGEE_MIN = 0.6;
 const RATIO_RANGEE_MAX = 2;
 
 /** Légende et crédit d'une photo (« Légende · Crédit : … »). */
-function Legende({ legende, credit, tableau = false }: { legende?: string; credit?: string; tableau?: boolean }) {
+function Legende({ legende, credit }: { legende?: string; credit?: string }) {
   if (!legende && !credit) return null;
   return (
-    <figcaption className={`${tableau ? "table-caption caption-bottom " : ""}px-1 pt-1.5 text-xs text-muted leading-snug`}>
+    <figcaption className="px-1 pt-1.5 text-xs text-muted leading-snug">
       {legende}
       {legende && credit ? " · " : ""}
       {credit ? `Crédit : ${credit}` : ""}
@@ -42,8 +42,8 @@ function Legende({ legende, credit, tableau = false }: { legende?: string; credi
 /**
  * Une photo seule, aux proportions de la photo.
  *  - horizontale : pleine largeur de la colonne ;
- *  - verticale ou carrée : affichage vertical, hauteur limitée à l'écran
- *    (hauteurMax), le cadre et la légende prennent exactement la largeur de la photo ;
+ *  - verticale : affichage vertical, hauteur limitée à l'écran (hauteurMaxVh),
+ *    le cadre et la légende prennent exactement la largeur de la photo ;
  *  - proportions inconnues : cadre 3:2 rempli (cover), comme auparavant mais
  *    sans bande floue.
  */
@@ -52,14 +52,14 @@ export function CadrePhoto({
   prioritaire = false,
   sizes,
   badge,
-  hauteurMax = "max-h-[85vh]",
+  hauteurMaxVh = 85,
 }: {
   photo: PhotoArticle;
   prioritaire?: boolean;
   sizes: string;
   badge: string;
-  /** Hauteur maximale d'une photo verticale (classe Tailwind) */
-  hauteurMax?: string;
+  /** Hauteur maximale d'une photo verticale, en pourcentage de la hauteur d'écran */
+  hauteurMaxVh?: number;
 }) {
   const ratio = ratioPhoto(photo);
   const commun = { src: photo.url, alt: photo.alt, fallbackLabel: badge, prioritaire, sizes, largeur: photo.largeur, hauteur: photo.hauteur };
@@ -88,13 +88,17 @@ export function CadrePhoto({
     );
   }
 
-  // Verticale : la figure (en « table ») prend la largeur de la photo, la légende aussi
+  // Verticale : largeur CALCULÉE d'après les proportions réelles — toute la
+  // largeur disponible, ou celle qui donne une hauteur de hauteurMaxVh % de
+  // l'écran si elle est plus petite. (La taille « automatique » du navigateur
+  // n'est pas fiable : elle dépend des variantes annoncées.) La figure, donc la
+  // légende, a exactement la largeur de la photo : aucune bande sur les côtés.
   return (
-    <figure className="table mx-auto max-w-full">
-      <div className="overflow-hidden rounded-md">
-        <SafeImage {...commun} className={`photo-article photo-naturelle block w-auto max-w-full h-auto ${hauteurMax} object-contain`} />
+    <figure className="mx-auto max-w-full" style={{ width: `min(100%, calc(${hauteurMaxVh}vh * ${ratio.toFixed(4)}))` }}>
+      <div className="overflow-hidden rounded-md" style={{ aspectRatio: String(ratio) }}>
+        <SafeImage {...commun} className="photo-article photo-naturelle block w-full h-full object-contain" />
       </div>
-      <Legende legende={photo.legende} credit={photo.credit} tableau />
+      <Legende legende={photo.legende} credit={photo.credit} />
     </figure>
   );
 }
