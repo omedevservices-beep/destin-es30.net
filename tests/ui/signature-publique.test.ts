@@ -52,3 +52,11 @@ describe("ordre de la signature sur les pages", () => {
     expect(lire("src/lib/server/contenu.ts")).toMatch(/signatureAffichee\(l\.type, signatureSaisie\)/);
   });
 });
+
+describe("cache public après une mise à jour", () => {
+  it("la clé du cache contient la version de la forme des données", () => {
+    const src = lire("src/lib/server/contenu.ts");
+    expect(src).toMatch(/const FORME_CACHE = "2026-12-25-signature"/);
+    expect(src).toMatch(/unstable_cache\(lecture, \["contenu", FORME_CACHE, cle\]/);
+  });
+});

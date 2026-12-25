@@ -21,9 +21,18 @@ import { lireCorps } from "../corps-article";
  * les fonctions enveloppées ne renvoient que des chaînes, nombres et tableaux.
  * Sous vitest (hors serveur Next) la lecture est directe.
  */
+/**
+ * Version de la FORME des données mises en cache. À changer chaque fois que la
+ * façon de construire un article change (signature, champs ajoutés…) : la clé
+ * change avec elle, et une version mise à jour du site ne relit jamais une
+ * entrée préparée par l'ancien code (ex. une ancienne signature, constaté en
+ * préproduction le 2026-12-25 juste après la mise à jour).
+ */
+const FORME_CACHE = "2026-12-25-signature";
+
 function enCache<A extends unknown[], R>(lecture: (...args: A) => Promise<R>, cle: string) {
   if (process.env.VITEST) return lecture;
-  return cache(unstable_cache(lecture, ["contenu", cle], { tags: [TAG_CONTENU_PUBLIC], revalidate: DUREE_CACHE_PUBLIC }));
+  return cache(unstable_cache(lecture, ["contenu", FORME_CACHE, cle], { tags: [TAG_CONTENU_PUBLIC], revalidate: DUREE_CACHE_PUBLIC }));
 }
 
 type LigneArticle = {
