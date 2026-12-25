@@ -47,17 +47,30 @@ type LigneArticle = {
   rubrique_slug: string;
   rubrique_nom: string;
   auteur_nom: string | null;
+  /** Dimensions réelles de la photo à la une (table medias), si elle y est */
+  image_largeur: number | null;
+  image_hauteur: number | null;
 };
+
+/** Chemin d'un média (table medias) d'après l'adresse publique de la photo :
+ *  « …/storage/v1/object/public/medias/<chemin> » (Supabase) ou
+ *  « /uploads/medias/<chemin> » (mode local). Même expression qu'en SQL. */
+export const RE_CHEMIN_MEDIA = /\/medias\/([^?#]+)$/;
 
 const SELECT_ARTICLE = `
   SELECT a.id, a.slug, a.titre, a.chapo, a.contenu, a.image_url, a.image_alt, a.credit, a.legende,
          a.type, a.urgent, a.statut, a.publie_le, a.rectifie_le, a.cree_le, a.vues,
          a.meta_description,
          r.slug AS rubrique_slug, r.nom AS rubrique_nom,
-         p.nom_complet AS auteur_nom
+         p.nom_complet AS auteur_nom,
+         m.largeur AS image_largeur, m.hauteur AS image_hauteur
     FROM articles a
     JOIN rubriques r ON r.id = a.rubrique_id
-    LEFT JOIN profiles p ON p.id = a.auteur_id`;
+    LEFT JOIN profiles p ON p.id = a.auteur_id
+    -- Dimensions réelles de la photo à la une (2026-12-25) : le cadre s'adapte
+    -- au format de la photo au lieu de l'enfermer dans un cadre fixe. Jointure
+    -- sur la clé unique medias.chemin ; une photo extérieure n'a pas de ligne.
+    LEFT JOIN medias m ON m.chemin = substring(a.image_url from '/medias/([^?#]+)$')`;
 
 function versArticle(l: LigneArticle): Article {
   // Corps lu par la règle commune (src/lib/corps-article.ts) : paragraphes,
@@ -89,6 +102,7 @@ function versArticle(l: LigneArticle): Article {
     image_alt: l.image_alt ?? undefined,
     image_legende: l.legende ?? undefined,
     image_credit: l.credit ?? undefined,
+    ...(l.image_largeur && l.image_hauteur ? { image_largeur: l.image_largeur, image_hauteur: l.image_hauteur } : {}),
     meta_description: l.meta_description ?? l.chapo.slice(0, 160),
     vues: l.vues,
     publie_le: l.publie_le?.toISOString() ?? "",
@@ -120,7 +134,34 @@ async function lireArticleParSlug(slug: string): Promise<Article | null> {
     ),
   );
   if (!lignes.rows.length) return null;
-  return versArticle(lignes.rows[0]);
+  const article = versArticle(lignes.rows[0]);
+  return { ...article, photos: await avecDimensions(article.photos) };
+}
+
+/**
+ * Ajoute aux photos 2 à 4 leurs dimensions réelles (table medias), pour que la
+ * page réserve exactement leur place et que les rangées de photos gardent les
+ * proportions de chacune. Une photo inconnue de la table reste sans dimensions
+ * (affichage par défaut) ; une erreur de lecture ne bloque jamais l'article.
+ */
+async function avecDimensions(photos: Article["photos"]): Promise<Article["photos"]> {
+  const chemins = photos.map((p) => RE_CHEMIN_MEDIA.exec(p.url)?.[1]).filter((c): c is string => !!c);
+  if (!chemins.length) return photos;
+  try {
+    const lignes = await anon((c) =>
+      c.query<{ chemin: string; largeur: number | null; hauteur: number | null }>(
+        `SELECT chemin, largeur, hauteur FROM medias WHERE chemin = ANY($1::text[])`,
+        [chemins],
+      ),
+    );
+    const dims = new Map(lignes.rows.filter((l) => l.largeur && l.hauteur).map((l) => [l.chemin, l]));
+    return photos.map((p) => {
+      const d = dims.get(RE_CHEMIN_MEDIA.exec(p.url)?.[1] ?? "");
+      return d ? { ...p, largeur: d.largeur!, hauteur: d.hauteur! } : p;
+    });
+  } catch {
+    return photos;
+  }
 }
 
 /** Articles publiés d'une rubrique. */

@@ -57,6 +57,9 @@ export interface Article {
   image_alt?: string;
   image_legende?: string;
   image_credit?: string;
+  /** Dimensions réelles de la photo à la une (pixels), quand elles sont connues */
+  image_largeur?: number;
+  image_hauteur?: number;
   meta_description: string;
   vues: number;
   publie_le: string; // ISO

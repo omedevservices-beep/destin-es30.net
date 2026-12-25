@@ -101,7 +101,7 @@ export default async function ArticlePage({ params }: Params) {
   const placees = photosPlacees(article.blocs);
   const photosTete: PhotoArticle[] = [
     ...(article.image
-      ? [{ url: article.image, alt: article.image_alt || article.titre, legende: article.image_legende, credit: article.image_credit }]
+      ? [{ url: article.image, alt: article.image_alt || article.titre, legende: article.image_legende, credit: article.image_credit, largeur: article.image_largeur, hauteur: article.image_hauteur }]
       : []),
     ...article.photos.filter((_, i) => !placees.has(i + 2)),
   ];

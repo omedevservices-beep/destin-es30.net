@@ -25,6 +25,11 @@ export const revalidate = 60;
  *  à côté de « Récentes publications » : carte horizontale (image à gauche, texte
  *  à droite) sur tablette et ordinateur, empilée sur mobile. */
 function DerniereActualite({ article }: { article: Article }) {
+  // Cadre aux proportions de la photo (2026-12-25) : une photo verticale reste
+  // verticale au lieu d'être réduite ou coupée dans un cadre 4:3 fixe. Bornes
+  // 4:5 à 16:9 pour garder la carte équilibrée ; 4:3 si le format est inconnu.
+  const brut = article.image_largeur && article.image_hauteur ? article.image_largeur / article.image_hauteur : 4 / 3;
+  const ratio = Math.min(16 / 9, Math.max(4 / 5, brut));
   return (
     <section className="mt-6" aria-labelledby="derniere-actualite">
       <h2 id="derniere-actualite" className="text-[18px] font-bold text-marine mb-4 pb-2 border-b-[3px] border-brand-gold w-fit">
@@ -32,9 +37,11 @@ function DerniereActualite({ article }: { article: Article }) {
       </h2>
       <article className="grid gap-5 sm:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] items-start">
         <Link href={`/article/${article.slug}`} className="group block" tabIndex={-1} aria-hidden="true">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-md bg-soft">
+          <div className="relative overflow-hidden rounded-md bg-soft" style={{ aspectRatio: String(ratio) }}>
             <SafeImage
               src={article.image}
+              largeur={article.image_largeur}
+              hauteur={article.image_hauteur}
               alt=""
               fallbackLabel={article.badge || "Actualité"}
               sizes="(max-width: 639px) 100vw, 30vw"

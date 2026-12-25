@@ -11,8 +11,17 @@
 //     recommandé par Facebook/WhatsApp et X « summary_large_image ») ;
 //   - moins de 300 Ko (limite pratique de WhatsApp) ;
 //   - photo paysage : cadrage intelligent (zone d'intérêt conservée) ;
-//   - photo portrait ou très large : photo ENTIÈRE, posée sur un fond flou
-//     d'elle-même (rien n'est coupé, rien n'est déformé).
+//   - photo verticale ou carrée (révisé le 2026-12-25, demande du fondateur :
+//     la photo entière à 630 px de haut n'occupait qu'un tiers de la carte) :
+//     on garde AU MOINS 65 % de sa hauteur, autour du sujet (zone d'intérêt
+//     détectée par sharp, avec une marge au-dessus des têtes), et on l'agrandit
+//     au maximum ; le fond flou ne couvre plus que l'éventuel reste. Mesuré sur
+//     les photos réelles du site : groupe CANAD de 39 % à 61 % de la largeur
+//     (personnes entières, pieds compris), portrait N&B de 58 % à 89 %,
+//     portraits 9:16 de 30 % à 45 %, aucune tête coupée ;
+//   - affiche, visuel ou document (texte, graphisme) : jamais recadré, montré
+//     ENTIER sur un fond flou d'elle-même (un texte coupé serait illisible) ;
+//   - panorama très large : photo entière sur fond flou.
 //
 // Sécurité : la photo n'est lue que sur le disque du site (public/, médias
 // locaux) ou téléchargée depuis le stockage Supabase du site. Aucune autre
@@ -39,10 +48,76 @@ const SOURCE_POIDS_MAX = 15 * 1024 * 1024;
  */
 export const slugApercuValide = (slug: string) => /^[a-z0-9-]{1,200}$/.test(slug);
 
-/** Empreinte courte de l'adresse de la photo : change si la photo change (cache WhatsApp). */
+/** Version de la composition : la changer change l'adresse de toutes les images
+ *  d'aperçu, donc WhatsApp, Facebook et X redemandent la nouvelle image. */
+export const VERSION_COMPOSITION = "2";
+
+/** Empreinte courte de l'adresse de la photo et de la version de composition :
+ *  change si la photo ou la composition change (cache WhatsApp, Facebook, X). */
 export function versionPhoto(url: string): string {
-  return createHash("sha256").update(url).digest("hex").slice(0, 10);
+  return createHash("sha256").update(`${VERSION_COMPOSITION}|${url}`).digest("hex").slice(0, 10);
 }
+
+/** Part minimale de la hauteur d'une photo verticale ou carrée gardée dans l'aperçu. */
+export const PART_HAUTEUR_GARDEE = 0.65;
+/** Position du centre du sujet dans la bande gardée (0 = haut, 1 = bas) : un peu
+ *  sous le milieu, pour laisser de la marge au-dessus des têtes. */
+export const POSITION_SUJET = 0.58;
+
+/**
+ * Proportions de la partie gardée d'une photo verticale ou carrée de
+ * proportions `ratio` : la plus large possible (jusqu'au format de la carte,
+ * 1,91:1) sans retirer plus de 35 % de sa hauteur.
+ */
+export function fenetrePartage(ratio: number): number {
+  return Math.min(APERCU_LARGEUR / APERCU_HAUTEUR, ratio / PART_HAUTEUR_GARDEE);
+}
+
+/** Seuils de la détection « visuel » (affiche, document, logo) — voir mesurerImage. */
+export const SEUIL_BORDS_NETS = 0.035;
+export const SEUIL_APLATS = 0.75;
+
+/**
+ * Mesures qui distinguent un visuel graphique (affiche, carton de vœux,
+ * document, logo) d'une photographie, sur une copie de 512 px :
+ *  - bordsNets : part des pixels dont l'écart avec le voisin de droite ou du
+ *    dessous dépasse 80 niveaux (lettres, contours) ;
+ *  - aplats : part des pixels identiques (±2) à ces voisins (fonds unis d'un
+ *    document au texte clairsemé).
+ * Étalonnage (images réelles du site et affiches de test, formats verticaux et
+ * carrés) : photos ≤ 0,016 de bords nets et ≤ 0,65 d'aplats ; visuels ≥ 0,052
+ * de bords nets ou ≥ 0,80 d'aplats. Les seuils sont au milieu : en cas de
+ * doute, l'image est traitée en visuel, dont le traitement ne coupe jamais rien.
+ * Utilisée seulement pour les formats verticaux et carrés : sur les photos
+ * horizontales très détaillées (foules), la mesure se confond avec un visuel.
+ */
+export async function mesurerImage(source: Buffer): Promise<{ bordsNets: number; aplats: number }> {
+  const { data, info } = await sharp(source, { failOn: "error", limitInputPixels: 60_000_000 })
+    .rotate()
+    .resize(512, 512, { fit: "inside" })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const L = info.width;
+  const H = info.height;
+  let nets = 0;
+  let plats = 0;
+  for (let y = 0; y < H - 1; y++) {
+    for (let x = 0; x < L - 1; x++) {
+      const i = (y * L + x) * 3;
+      const d = i + 3;
+      const b = i + L * 3;
+      let ecart = 0;
+      for (let k = 0; k < 3; k++) ecart = Math.max(ecart, Math.abs(data[i + k] - data[d + k]), Math.abs(data[i + k] - data[b + k]));
+      if (ecart >= 80) nets++;
+      if (ecart <= 2) plats++;
+    }
+  }
+  return { bordsNets: nets / (L * H), aplats: plats / (L * H) };
+}
+
+/** Visuel graphique (jamais recadré) d'après les mesures de mesurerImage. */
+export const estVisuel = (m: { bordsNets: number; aplats: number }) => m.bordsNets >= SEUIL_BORDS_NETS || m.aplats >= SEUIL_APLATS;
 
 /** Hôte du stockage Supabase du site (seule source distante autorisée). */
 function hoteStockage(): string | null {
@@ -95,24 +170,78 @@ async function composer(source: Buffer): Promise<ReturnType<typeof sharp>> {
   const hauteur = meta.autoOrient?.height ?? meta.height ?? 0;
   if (!largeur || !hauteur) throw new Error("photo illisible");
   const ratio = largeur / hauteur;
+  const cible = APERCU_LARGEUR / APERCU_HAUTEUR;
 
-  // Paysage proche du format cible : on remplit le cadre, zone d'intérêt conservée
+  // Paysage proche du format de la carte : remplissage, zone d'intérêt conservée
+  // (règle déjà en ligne, inchangée ; la mesure « visuel » n'est pas fiable sur
+  // les photos horizontales très détaillées : foules, marchandises).
   if (ratio >= 1.3 && ratio <= 2.4) {
     return sharp(source).rotate().resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "cover", position: sharp.strategy.attention });
   }
 
-  // Portrait, carré ou panorama : photo entière sur fond flou d'elle-même
-  const fond = await sharp(source)
+  // Verticale ou carrée : photo ou visuel (affiche, texte) ? Séparation nette
+  // mesurée sur les images réelles du site pour ces formats.
+  const visuel = ratio < 1.3 && estVisuel(await mesurerImage(source));
+
+  // Photo verticale ou carrée : partie gardée autour du sujet, agrandie au maximum
+  if (!visuel && ratio < 1.3) {
+    const fenetre = fenetrePartage(ratio);
+    if (fenetre >= cible * 0.99) {
+      // La partie gardée a déjà le format de la carte : elle la remplit entièrement
+      return sharp(source).rotate().resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "cover", position: sharp.strategy.attention });
+    }
+    const hauteurGardee = Math.round(largeur / fenetre);
+    const haut = await hautDuSujet(source, largeur, hauteur, hauteurGardee);
+    const largeurAffichee = Math.round(APERCU_HAUTEUR * fenetre);
+    const premierPlan = await sharp(source)
+      .rotate()
+      .extract({ left: 0, top: haut, width: largeur, height: hauteurGardee })
+      .resize(largeurAffichee, APERCU_HAUTEUR, { fit: "fill" })
+      .toBuffer();
+    return sharp(await fondFlou(source)).composite([{ input: premierPlan, gravity: "center" }]);
+  }
+
+  // Visuel (affiche, texte) ou panorama très large : image ENTIÈRE sur fond flou
+  const premierPlan = await sharp(source)
+    .rotate()
+    .resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "inside", withoutEnlargement: false })
+    .toBuffer();
+  return sharp(await fondFlou(source)).composite([{ input: premierPlan, gravity: "center" }]);
+}
+
+/** Fond de la carte : la photo elle-même, floutée et assombrie. */
+function fondFlou(source: Buffer): Promise<Buffer> {
+  return sharp(source)
     .rotate()
     .resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "cover" })
     .blur(28)
     .modulate({ brightness: 0.55 })
     .toBuffer();
-  const premierPlan = await sharp(source)
-    .rotate()
-    .resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "inside", withoutEnlargement: false })
-    .toBuffer();
-  return sharp(fond).composite([{ input: premierPlan, gravity: "center" }]);
+}
+
+/**
+ * Position verticale (pixels, photo d'origine) de la bande gardée de hauteur
+ * `hauteurGardee`. sharp repère la zone d'intérêt (peau, couleurs, contrastes)
+ * (copie de 1600 px de large au plus) ; son centre est placé à POSITION_SUJET de la bande
+ * (un peu sous le milieu) : la zone d'intérêt tombe souvent sur les corps ou
+ * les mains, et les têtes, au-dessus, restaient sinon au ras du bord.
+ */
+async function hautDuSujet(source: Buffer, largeur: number, hauteur: number, hauteurGardee: number): Promise<number> {
+  // Analyse à la taille des photos du site (1600 px au plus) : sur une copie plus
+  // petite, sharp place la zone d'intérêt différemment (têtes au ras du bord,
+  // constaté sur les photos réelles)
+  const echelle = Math.min(1, 1600 / largeur);
+  const l = Math.max(1, Math.round(largeur * echelle));
+  const hTotale = Math.max(1, Math.round(hauteur * echelle));
+  const h = Math.max(1, Math.min(hTotale, Math.round(hauteurGardee * echelle)));
+  // Deux étapes : sharp n'applique qu'un seul redimensionnement par chaîne
+  const reduite = await sharp(source).rotate().resize(l, hTotale, { fit: "fill" }).toBuffer();
+  const { info } = await sharp(reduite)
+    .resize(l, h, { fit: "cover", position: sharp.strategy.attention })
+    .toBuffer({ resolveWithObject: true });
+  const offset = (info as { cropOffsetTop?: number }).cropOffsetTop;
+  const centre = (offset === undefined ? (hTotale - h) / 2 : Math.abs(offset)) / echelle + hauteurGardee / 2;
+  return Math.max(0, Math.min(hauteur - hauteurGardee, Math.round(centre - POSITION_SUJET * hauteurGardee)));
 }
 
 /**

@@ -46,6 +46,7 @@ export default function HeroSlider({ slides }: { slides: Diapos }) {
             fallbackLabel={img.alt}
             prioritaire={i === 0}
             sizes="(max-width: 1023px) 100vw, 66vw"
+            adapter={false} /* bannières au format du cadre : cadrage validé, inchangé */
             // « contenir » : image d'un autre format montrée entière, jamais coupée ni étirée
             className={img.ajustement === "contenir" ? "hero-contenir" : ""}
           />

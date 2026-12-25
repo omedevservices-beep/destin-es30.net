@@ -7,12 +7,17 @@ import { variantesImage } from "@/lib/images";
  *  L'image prioritaire (la première visible) s'affiche sans fondu : avec le fondu,
  *  elle restait invisible jusqu'au chargement du JavaScript (≈ 2,5 s de plus sur 4G).
  *
- *  Cadrage adaptatif (2026-12-25) : dans un cadre « cover » (cartes, photo à la
- *  une), une photo verticale perdait la tête, les épaules ou le corps du sujet.
- *  Dès que l'image est chargée, si le remplissage du cadre couperait plus de
- *  20 % de la HAUTEUR de la photo, elle est affichée ENTIÈRE (contain), centrée
- *  sur un fond flou d'elle-même : ni coupée, ni déformée, cadre inchangé.
- *  Les photos paysage gardent le remplissage habituel. */
+ *  Cadrage (révisé le 2026-12-25, à la demande du fondateur) :
+ *  - plus AUCUNE bande floue : la photo n'est plus jamais réduite au centre d'un
+ *    cadre trop large. Là où le cadre peut épouser la photo (page d'article,
+ *    photo dans le texte, carte « Dernière actualité »), le parent donne au cadre
+ *    les proportions de la photo (voir PhotosArticle et la page d'accueil) ;
+ *  - dans un cadre fixe (grilles, vignettes), la photo REMPLIT le cadre (cover).
+ *    Quand c'est la hauteur qui dépasse (photo verticale ou carrée), le cadrage
+ *    se place au tiers haut de la photo (« 50 % 30 % ») au lieu du centre : on
+ *    garde les visages et les têtes, on sacrifie plutôt le bas (jambes, sol).
+ *  - largeur / hauteur : dimensions réelles, transmises au navigateur pour qu'il
+ *    réserve la bonne place avant le chargement (pas de saut de page). */
 export default function SafeImage({
   src,
   alt,
@@ -21,6 +26,8 @@ export default function SafeImage({
   prioritaire = false,
   sizes = "100vw",
   adapter = true,
+  largeur,
+  hauteur,
 }: {
   src?: string;
   alt: string;
@@ -30,12 +37,15 @@ export default function SafeImage({
   prioritaire?: boolean;
   /** Largeur affichée de l'image (attribut sizes), pour choisir la bonne version */
   sizes?: string;
-  /** Cadrage adaptatif des photos verticales (désactivable pour un cadre maîtrisé) */
+  /** Point de cadrage adapté aux photos verticales dans un cadre « cover » (désactivable) */
   adapter?: boolean;
+  /** Dimensions réelles de la photo (pixels), si elles sont connues */
+  largeur?: number;
+  hauteur?: number;
 }) {
   const [loaded, setLoaded] = useState(false);
-  // Vrai quand le remplissage du cadre couperait trop la photo (portrait)
-  const [entiere, setEntiere] = useState(false);
+  // Vrai quand le cadre « cover » coupe la photo en hauteur (photo verticale ou carrée)
+  const [recadreeHaut, setRecadreeHaut] = useState(false);
   const [current, setCurrent] = useState(src || "");
   const imgRef = useRef<HTMLImageElement>(null);
 
@@ -52,16 +62,17 @@ export default function SafeImage({
     }
   }, [current]);
 
-  /** Compare les proportions de la photo à celles de son cadre « cover ». */
+  /** Dans un cadre « cover », place le cadrage au tiers haut si la photo est
+   *  coupée en hauteur (elle est proportionnellement plus haute que son cadre). */
   function verifierCadrage(img: HTMLImageElement) {
-    if (!adapter || entiere || !img.naturalWidth || !img.naturalHeight) return;
+    if (!adapter || recadreeHaut || !img.naturalWidth || !img.naturalHeight) return;
     if (img.currentSrc.startsWith("data:") || getComputedStyle(img).objectFit !== "cover") return;
     const boite = img.getBoundingClientRect();
     if (!boite.width || !boite.height) return;
     const photo = img.naturalWidth / img.naturalHeight;
     const cadre = boite.width / boite.height;
-    // « cover » garderait photo/cadre de la hauteur : moins de 80 % → photo entière
-    if (photo / cadre < 0.8) setEntiere(true);
+    // Coupe en hauteur d'au moins 5 % : visages d'abord
+    if (photo / cadre < 0.95) setRecadreeHaut(true);
   }
 
   const onError = () => {
@@ -85,13 +96,15 @@ export default function SafeImage({
     );
   }
 
-  const image = (
+  return (
     <img
       ref={imgRef}
       src={current}
       srcSet={current === src ? variantesImage(current) : undefined}
       sizes={sizes}
       alt={alt}
+      width={current === src ? largeur : undefined}
+      height={current === src ? hauteur : undefined}
       loading={prioritaire ? "eager" : "lazy"}
       fetchPriority={prioritaire ? "high" : "auto"}
       decoding="async"
@@ -100,25 +113,8 @@ export default function SafeImage({
         setLoaded(true);
         verifierCadrage(e.currentTarget);
       }}
-      className={`${prioritaire ? "" : `fade-img ${loaded ? "loaded" : ""}`} ${className}${entiere ? " photo-entiere" : ""}`}
-      style={entiere ? { objectFit: "contain", objectPosition: "center", position: "relative" } : undefined}
+      className={`${prioritaire ? "" : `fade-img ${loaded ? "loaded" : ""}`} ${className}${recadreeHaut ? " photo-recadree-haut" : ""}`}
+      style={recadreeHaut ? { objectPosition: "50% 30%" } : undefined}
     />
-  );
-
-  if (!entiere) return image;
-  // Photo entière + fond flou de la même photo (décoratif, ignoré des lecteurs d'écran)
-  return (
-    <span className="relative block w-full h-full overflow-hidden bg-marine">
-      <img
-        src={current}
-        srcSet={current === src ? variantesImage(current) : undefined}
-        sizes={sizes}
-        alt=""
-        aria-hidden="true"
-        decoding="async"
-        className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-60"
-      />
-      {image}
-    </span>
   );
 }

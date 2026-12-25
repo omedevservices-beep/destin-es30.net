@@ -52,6 +52,10 @@ export interface PhotoArticle {
   alt: string;
   legende?: string;
   credit?: string;
+  /** Dimensions réelles (pixels), ajoutées à la lecture depuis la table medias ;
+   *  jamais enregistrées dans le contenu de l'article. */
+  largeur?: number;
+  hauteur?: number;
 }
 
 /** Bloc du corps tel qu'il est affiché, dans l'ordre de lecture. */
