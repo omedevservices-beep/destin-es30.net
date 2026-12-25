@@ -18,6 +18,7 @@ import {
   apercuDepuisOctets,
   fabriquerApercu,
   photoTraitable,
+  slugApercuValide,
   versionPhoto,
 } from "@/lib/server/apercu-partage";
 
@@ -71,6 +72,14 @@ describe("sources autorisées (pas de téléchargement d'adresse tierce)", () =>
     expect(photoTraitable("http://169.254.169.254/latest/meta-data")).toBe(false);
     expect(photoTraitable("//autre.site/x.jpg")).toBe(false);
     expect(photoTraitable("/Assets/../.env")).toBe(false);
+  });
+});
+
+describe("adresses d'articles", () => {
+  it("accepte les anciennes adresses finissant par un tiret, refuse le reste", () => {
+    expect(slugApercuValide("fictif-7-route-de-desserte-agricole-rehabilitee-donnees-de-")).toBe(true);
+    expect(slugApercuValide("noel-2026-my2nm2wj-pbyy")).toBe(true);
+    for (const mauvais of ["", "../etc", "A-majuscule", "a/b", "a.b", "x".repeat(201)]) expect(slugApercuValide(mauvais)).toBe(false);
   });
 });
 

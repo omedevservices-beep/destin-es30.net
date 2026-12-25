@@ -32,6 +32,13 @@ export const APERCU_POIDS_MAX = 290 * 1024;
 /** Taille maximale de la photo source téléchargée (protection mémoire). */
 const SOURCE_POIDS_MAX = 15 * 1024 * 1024;
 
+/**
+ * Adresse d'article acceptée par /apercu/<slug>.jpg : même règle que la base
+ * (CHECK slug ~ '^[a-z0-9-]+$'), longueur bornée. Les anciens articles dont
+ * l'adresse finit par un tiret (« …-donnees-de- ») sont donc acceptés.
+ */
+export const slugApercuValide = (slug: string) => /^[a-z0-9-]{1,200}$/.test(slug);
+
 /** Empreinte courte de l'adresse de la photo : change si la photo change (cache WhatsApp). */
 export function versionPhoto(url: string): string {
   return createHash("sha256").update(url).digest("hex").slice(0, 10);

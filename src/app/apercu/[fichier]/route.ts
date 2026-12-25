@@ -8,18 +8,17 @@
 // relire l'image au lieu de garder l'ancienne en cache.
 // =====================================================================
 import { articleParSlug } from "@/lib/server/contenu";
-import { apercuEnCache, photoTraitable } from "@/lib/server/apercu-partage";
+import { apercuEnCache, photoTraitable, slugApercuValide } from "@/lib/server/apercu-partage";
 
 export const runtime = "nodejs";
 
-const reSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Bannière officielle du site, pour les articles sans photo. */
 const BANNIERE = "/Assets/hero/nouveau/Bannière promotionnelle Destinées30.net.png";
 
 export async function GET(requete: Request, { params }: { params: Promise<{ fichier: string }> }) {
   const { fichier } = await params;
   const slug = fichier.endsWith(".jpg") ? fichier.slice(0, -4) : "";
-  if (!slug || slug.length > 200 || !reSlug.test(slug)) return new Response("Introuvable", { status: 404 });
+  if (!slugApercuValide(slug)) return new Response("Introuvable", { status: 404 });
 
   const article = await articleParSlug(slug);
   // Seuls les articles publiés ont un aperçu (jamais un brouillon)
