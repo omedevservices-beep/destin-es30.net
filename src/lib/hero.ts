@@ -19,5 +19,10 @@ export const PHOTOS_HERO: { src: string; alt: string; slug: string; ajustement: 
   { src: "/Assets/hero/nouveau/hero-n1-1080.webp", alt: "Militaires des FARDC devant le drapeau de la RDC", slug: "", ajustement: "couvrir" },
   { src: "/Assets/hero/nouveau/hero-n2-1600.webp", alt: "Campagne « Tolonga na mapinga, Bendele ekweya té ! »", slug: "", ajustement: "couvrir" },
   { src: "/Assets/hero/nouveau/hero-n3-1600.webp", alt: "Campagne « Vyote kwa ajili ya nchi ! » : défendons la patrie", slug: "", ajustement: "couvrir" },
-  { src: "/Assets/hero/nouveau/hero-n4-1600.webp", alt: "DESTINÉES30.NET, l'actualité en temps réel", slug: "", ajustement: "contenir" },
+  // 4e diapositive (2026-12-25, demande du fondateur : plus de bandes bleues sur les côtés).
+  // hero-n5 = partie haute de la bannière 16:9 (logo, accroches, photos), recadrée au
+  // ratio exact du cadre : elle le remplit sans déformation et sans texte coupé.
+  // Les deux bandeaux du bas (rubriques, abonnement) ne tiennent pas dans ce format.
+  // L'ancienne version entière (hero-n4) reste dans le dossier.
+  { src: "/Assets/hero/nouveau/hero-n5-1600.webp", alt: "DESTINÉES30.NET, presse écrite en ligne : l'actualité en temps réel, du Kwilu au monde", slug: "", ajustement: "couvrir" },
 ];

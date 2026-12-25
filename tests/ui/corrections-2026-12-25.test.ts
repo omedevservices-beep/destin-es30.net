@@ -119,6 +119,16 @@ describe("Hero : images du dossier « nouveau », cadre 1080 × 399", () => {
     }
   });
 
+  it("visuels « couvrir » au format du cadre (2 % près) : aucune bande, rien de rogné", async () => {
+    const sharp = (await import("sharp")).default;
+    for (const p of PHOTOS_HERO.filter((x) => x.ajustement === "couvrir")) {
+      const m = await sharp(path.resolve(__dirname, "../../public", p.src.slice(1))).metadata();
+      expect(Math.abs(m.width! / m.height! - 1080 / 399) / (1080 / 399)).toBeLessThan(0.02);
+    }
+    // 4e diapositive : version panoramique, plus de « contenir » (bandes bleues)
+    expect(PHOTOS_HERO.every((x) => x.ajustement === "couvrir")).toBe(true);
+  });
+
   it("srcset : copie 400 px pour les téléphones, largeur réelle pour le reste", () => {
     expect(variantesImage("/Assets/hero/nouveau/hero-n2-1600.webp")).toBe(
       "/Assets/hero/nouveau/hero-n2-400.webp 400w, /Assets/hero/nouveau/hero-n2-1600.webp 1600w",
