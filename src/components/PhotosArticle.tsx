@@ -46,7 +46,7 @@ export function CadrePhoto({
           className={
             ratio
               ? "photo-article block w-full h-full object-cover"
-              : "photo-article photo-naturelle block w-full h-auto max-h-[78vh] object-contain mx-auto"
+              : "photo-article photo-naturelle block w-auto max-w-full h-auto max-h-[78vh] object-contain mx-auto"
           }
         />
       </div>
