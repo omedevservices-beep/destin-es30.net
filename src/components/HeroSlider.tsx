@@ -61,13 +61,17 @@ export default function HeroSlider({ slides }: { slides: Diapos }) {
         ›
       </button>
     </div>
-      <div className="dots">
+      {/* Indicateurs : un point par diapositive réellement présente, le point actif
+          en rouge suit le défilement automatique, les flèches et les clics. */}
+      <div className="dots" role="group" aria-label="Choisir une image du carrousel">
         {(slides.length ? slides : [{ alt: "", slug: "" }]).map((_, i) => (
           <button
             key={i}
+            type="button"
             className={i === idx ? "active" : ""}
             onClick={() => setIdx(i)}
-            aria-label={`Image ${i + 1}`}
+            aria-label={`Image ${i + 1} sur ${n}`}
+            aria-current={i === idx ? "true" : undefined}
           />
         ))}
       </div>

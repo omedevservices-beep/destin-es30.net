@@ -13,6 +13,7 @@ import ArticleComments from "./ArticleComments";
 import CompteurVue from "./CompteurVue";
 import { jetonVue } from "@/lib/server/vues";
 import { jetonCommentaire } from "@/lib/server/commentaires";
+import { SIGNATURE_STRUCTUREE } from "@/lib/signature";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -67,7 +68,8 @@ export default async function ArticlePage({ params }: Params) {
     datePublished: article.publie_le,
     ...(article.rectifie_le ? { dateModified: article.rectifie_le } : {}),
     ...(article.image ? { image: [article.image] } : {}),
-    author: { "@type": "Person", name: article.auteur },
+    // Signature publique : la rédaction (organisation), jamais un compte individuel
+    author: { "@type": "Organization", name: SIGNATURE_STRUCTUREE },
     publisher: { "@type": "NewsMediaOrganization", name: "DESTINÉES30.NET", url: base || undefined },
     mainEntityOfPage: `${base}/article/${article.slug}`,
     articleSection: nomRubrique,
@@ -105,11 +107,14 @@ export default async function ArticlePage({ params }: Params) {
                   <circle cx="12" cy="7.5" r="4.5" />
                   <path d="M3 22c0-5 4-8 9-8s9 3 9 8z" />
                 </svg>
+                {/* Présentation demandée (2026-12-25) : « Le 25 Déc 2026 | 08:17 | By Rédaction »,
+                    avec la date et l'heure réelles de publication de l'article. */}
                 <span>
-                  Par {article.auteur} : le{" "}
+                  Le{" "}
                   <time dateTime={article.publie_le}>
                     {formatDate(article.publie_le)} | {formatHeure(article.publie_le)}
-                  </time>
+                  </time>{" "}
+                  | By {article.auteur}
                 </span>
                 {article.type_contenu !== "fait" && (
                   <span className="text-[11px] font-bold uppercase tracking-wide text-brand-blue border border-brand-blue/40 px-1.5 py-px rounded-sm">

@@ -7,6 +7,7 @@ import { unstable_cache } from "next/cache";
 import { anon } from "./db";
 import { DUREE_CACHE_PUBLIC, TAG_CONTENU_PUBLIC } from "./cache-public";
 import type { Article, Commentaire, Rubrique } from "../types";
+import { SIGNATURE_PUBLIQUE } from "../signature";
 
 /**
  * Met une lecture publique en cache à deux niveaux :
@@ -117,7 +118,9 @@ function versArticle(l: LigneArticle): Article {
     citation: citation?.replace(/^[«"]|[»"]$/g, "").trim(),
     rubrique: l.rubrique_slug,
     badge: l.urgent ? "Urgent" : l.rubrique_nom,
-    auteur: l.auteur_nom ?? "Rédaction",
+    // Signature publique uniforme « Rédaction » (affichage seulement : le compte
+    // auteur, auteur_nom et les profils restent inchangés en base).
+    auteur: SIGNATURE_PUBLIQUE,
     type_contenu: l.type,
     statut: l.statut as Article["statut"],
     urgent: l.urgent,

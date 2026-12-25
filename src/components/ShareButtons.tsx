@@ -3,6 +3,14 @@
 import { useEffect, useState } from "react";
 import { useToast } from "./Toast";
 
+/** Compte X de la rédaction (sans @), crédité dans chaque partage sur X. */
+const COMPTE_X_REDACTION = "MakwalaMul36005";
+
+/** Phoenix : la rédaction s'y connecte pour promouvoir et « booster » les articles.
+ *  Phoenix n'offre pas d'adresse de partage directe : le bouton ouvre la page de
+ *  connexion dans un nouvel onglet ET copie le lien de l'article, prêt à coller. */
+const PHOENIX_CONNEXION = "https://phoenix-browser.com/account/login";
+
 /** Bloc « Partager cet article » — copie du lien + réseaux sociaux.
  *  Couleurs de fond choisies pour un contraste ≥ 4,5:1 avec le texte blanc (WCAG AA). */
 export default function ShareButtons({ titre }: { titre: string }) {
@@ -18,7 +26,9 @@ export default function ShareButtons({ titre }: { titre: string }) {
   const u = encodeURIComponent(url);
   const links = [
     { label: "Facebook", cls: "btn-fb", href: `https://www.facebook.com/sharer/sharer.php?u=${u}` },
-    { label: "X (Twitter)", cls: "btn-x", href: `https://twitter.com/intent/tweet?url=${u}&text=${t}` },
+    // X : texte (titre) et lien de l'article préremplis, publication créditée au
+    // compte de la rédaction (« via @MakwalaMul36005 »).
+    { label: "X (Twitter)", cls: "btn-x", href: `https://x.com/intent/post?url=${u}&text=${t}&via=${COMPTE_X_REDACTION}` },
     { label: "LinkedIn", cls: "btn-li", href: `https://www.linkedin.com/sharing/share-offsite/?url=${u}` },
     { label: "WhatsApp", cls: "btn-wa", href: `https://api.whatsapp.com/send?text=${t}%20${u}` },
     { label: "E-mail", cls: "btn-mail", href: `mailto:?subject=${t}&body=${u}` },
@@ -32,6 +42,17 @@ export default function ShareButtons({ titre }: { titre: string }) {
       setTimeout(() => setCopied(false), 2200);
     } catch {
       toast.show("Copie impossible — sélectionnez manuellement l'URL");
+    }
+  };
+
+  // Phoenix : copie le lien de l'article (sans bloquer l'ouverture de l'onglet,
+  // assurée par le lien lui-même) puis prévient la rédaction qu'il est prêt.
+  const versPhoenix = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.show("Lien de l'article copié : collez-le dans Phoenix pour le promouvoir");
+    } catch {
+      toast.show("Phoenix s'ouvre : copiez le lien de l'article avec « Copier le lien »");
     }
   };
 
@@ -55,6 +76,20 @@ export default function ShareButtons({ titre }: { titre: string }) {
             {l.label}
           </a>
         ))}
+        {/* Phoenix : même pilule que les autres plateformes, avec son logo (flamme) */}
+        <a
+          href={PHOENIX_CONNEXION}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={versPhoenix}
+          aria-label="Promouvoir sur Phoenix (nouvel onglet, le lien de l'article est copié)"
+          className="pilule text-white btn-phoenix gap-1.5"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" className="w-[15px] h-[15px] shrink-0" aria-hidden="true">
+            <path d="M12 2c1 3.2-.6 5-2 6.6C8.6 10.2 7 12 7 14.6A5 5 0 0 0 12 20a5 5 0 0 0 5-5.2c0-2-1-3.6-2.2-4.8.2 1.6-.4 2.8-1.4 3.3.4-2.9-.6-6.6-1.4-11.3zM12 22a7 7 0 0 1-7-7.2C5 9.4 11 7 12 2c3 3 7 7.3 7 12.8A7 7 0 0 1 12 22z" />
+          </svg>
+          Phoenix
+        </a>
       </div>
     </div>
   );

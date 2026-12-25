@@ -140,8 +140,11 @@ body {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 2px solid var(--muted); /* contrôle visible : ≥ 3:1 sur blanc */
-  background: transparent;
+  /* Points inactifs GRIS pleins (demande du 2026-12-25 ; avant : simple contour
+     transparent de 10 px, peu visible sur téléphone). #8a919c : 3,18:1 sur blanc,
+     au-dessus du minimum de 3:1 pour un contrôle (WCAG 1.4.11). */
+  border: 2px solid #8a919c;
+  background: #8a919c;
   cursor: pointer;
   padding: 0;
   transition: background 0.2s, transform 0.2s;
@@ -176,6 +179,7 @@ body {
 .btn-li { background: #0a66c2; }   /* 5,69:1 */
 .btn-wa { background: #0b7a3e; }   /* 5,43:1 */
 .btn-mail { background: #011854; } /* 16,67:1 (marine) */
+.btn-phoenix { background: #b3360b; } /* 6,09:1 — orange flamme (Phoenix) */
 
 /* ---------- Titres éditoriaux (police d'affichage auto-hébergée) ---------- */
 .titre-une { font-family: var(--font-display), 'Arial Black', sans-serif; font-weight: 400; line-height: 1.2; color: var(--ink); }

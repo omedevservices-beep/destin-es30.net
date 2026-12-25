@@ -74,6 +74,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="fr" data-scroll-behavior="smooth" className={`${poppins.variable} ${archivoBlack.variable} ${tinos.variable}`}>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ENREGISTREMENT_SW }} />
+        {/* Sans JavaScript (bloqué, lent ou en échec), les blocs « Reveal » resteraient
+            à opacité 0 : on les affiche directement, pour que le texte des articles
+            soit toujours lisible. Le style en ligne est permis par la CSP (style-src). */}
+        <noscript>
+          <style>{".reveal{opacity:1!important;transform:none!important}"}</style>
+        </noscript>
       </head>
       <body>
         {/* Lien d'évitement : permet au clavier de sauter la navigation (WCAG 2.4.1) */}
