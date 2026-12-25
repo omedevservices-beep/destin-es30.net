@@ -16,6 +16,7 @@ import CompteurVue from "./CompteurVue";
 import { jetonVue } from "@/lib/server/vues";
 import { jetonCommentaire } from "@/lib/server/commentaires";
 import { SIGNATURE_STRUCTUREE } from "@/lib/signature";
+import { APERCU_HAUTEUR, APERCU_LARGEUR, versionPhoto } from "@/lib/server/apercu-partage";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -24,21 +25,61 @@ type Params = { params: Promise<{ slug: string }> };
 const TYPE_LABEL: Record<string, string> = { fait: "Fait", opinion: "Opinion", analyse: "Analyse" };
 
 
+/** Description courte pour les aperçus : 200 caractères au plus, coupée entre deux mots. */
+function descriptionPartage(texte: string): string {
+  const t = texte.replace(/\s+/g, " ").trim();
+  if (t.length <= 200) return t;
+  return t.slice(0, 199).replace(/\s+\S*$/, "") + "…";
+}
+
+/**
+ * Métadonnées de partage, rendues par le SERVEUR dans le HTML initial (les
+ * robots de WhatsApp, Facebook et X n'exécutent pas le JavaScript).
+ *
+ * Correctif du 2026-12-25 :
+ *  - og:image / twitter:image pointent vers /apercu/<slug>.jpg : copie JPEG
+ *    1200 × 630 de moins de 300 Ko fabriquée à partir de la VRAIE photo à la
+ *    une (avant : le WebP d'origine, parfois > 300 Ko ou en portrait, que
+ *    WhatsApp ignorait) ; dimensions et type déclarés ;
+ *  - og:url, og:site_name et og:locale sont répétés ici : le bloc openGraph
+ *    d'une page REMPLACE celui du layout (Next.js ne fusionne pas), ils
+ *    disparaissaient donc des articles ;
+ *  - la photo à la une reste la seule image d'aperçu, même si l'article a
+ *    2 à 4 photos (la galerie du corps n'est pas utilisée).
+ */
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const a = await articleParSlug(slug);
   if (!a) return { title: "Article introuvable" };
-  const description = a.meta_description || a.chapeau.slice(0, 160);
+  const description = descriptionPartage(a.meta_description || a.chapeau);
+  const url = `/article/${a.slug}`;
+  // Version de l'image = empreinte de la photo : nouvelle photo → nouvelle adresse → cache WhatsApp rafraîchi
+  const image = {
+    url: `/apercu/${a.slug}.jpg?v=${versionPhoto(a.image || "banniere")}`,
+    width: APERCU_LARGEUR,
+    height: APERCU_HAUTEUR,
+    type: "image/jpeg",
+    alt: a.image_alt && a.image_alt.length >= 8 ? a.image_alt : a.titre,
+  };
   return {
     title: a.titre,
     description,
-    alternates: { canonical: `/article/${a.slug}` },
+    alternates: { canonical: url },
     openGraph: {
       title: a.titre,
       description,
+      url,
+      siteName: "DESTINÉES30.NET",
+      locale: "fr_FR",
       type: "article",
       publishedTime: a.publie_le,
-      ...(a.image ? { images: [{ url: a.image, alt: a.image_alt || a.titre }] } : {}),
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: a.titre,
+      description,
+      images: [{ url: image.url, alt: image.alt }],
     },
   };
 }

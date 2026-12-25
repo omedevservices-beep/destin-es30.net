@@ -65,3 +65,22 @@ export async function stoquerFichier(chemin: string, tampon: Buffer, mime: strin
   }
   return urlMedia(chemin);
 }
+
+/**
+ * Fichier disque d'un média local (« /uploads/medias/… »), ou null si l'adresse
+ * n'en est pas un ou sort du dossier médias. Sert à lire la photo d'un article
+ * sans repasser par le réseau (aperçu de partage en développement/préproduction).
+ */
+export function fichierMediaLocal(url: string): string | null {
+  const prefixe = "/uploads/medias/";
+  if (!url.startsWith(prefixe)) return null;
+  const racine = dossierLocal();
+  let relatif: string;
+  try {
+    relatif = decodeURIComponent(url.slice(prefixe.length).split(/[?#]/)[0]);
+  } catch {
+    return null;
+  }
+  const cible = path.resolve(/* turbopackIgnore: true */ racine, relatif);
+  return cible.startsWith(path.resolve(racine) + path.sep) ? cible : null;
+}
