@@ -51,9 +51,10 @@ function DerniereActualite({ article }: { article: Article }) {
             </Link>
           </h3>
           <p className="text-muted text-[13px] mt-2">
-            Par <span className="text-ink font-medium">{article.auteur}</span> ·{" "}
+            {/* Format demandé (2026-12-25) : la signature d'abord, puis date (avec l'année) et heure */}
+            By <span className="text-ink font-medium">{article.auteur}</span> |{" "}
             <time dateTime={article.publie_le}>
-              {formatDate(article.publie_le)} à {formatHeure(article.publie_le)}
+              {formatDate(article.publie_le)} | {formatHeure(article.publie_le)}
             </time>
           </p>
           <p className="mt-3 text-[15px] text-ink line-clamp-4">{article.chapeau}</p>

@@ -53,6 +53,9 @@ describe("signature publique « Rédaction »", () => {
     const page = lire("src/app/article/[slug]/page.tsx");
     expect(page).not.toMatch(/Par \{article\.auteur\} : le/);
     expect(page).toMatch(/Le\{" "\}[\s\S]*formatDate\(article\.publie_le\)\} \| \{formatHeure\(article\.publie_le\)\}[\s\S]*\| By \{article\.auteur\}/);
+    // Carte « à la une » de l'accueil : « By Rédaction | <date> | <heure> »
+    const accueil = lire("src/app/page.tsx");
+    expect(accueil).toMatch(/By <span[^>]*>\{article\.auteur\}<\/span> \|\{" "\}[\s\S]*\{formatDate\(article\.publie_le\)\} \| \{formatHeure\(article\.publie_le\)\}/);
     // Données structurées : la rédaction (organisation), pas un compte individuel
     expect(page).toMatch(/"@type": "Organization", name: SIGNATURE_STRUCTUREE/);
   });
