@@ -56,6 +56,10 @@ export default function EditeurArticlePage() {
   const [photos, setPhotos] = useState<PhotoArticle[]>([]);
   // Zone de texte du corps : sert à insérer citations et photos à l'emplacement du curseur
   const zoneCorps = useRef<HTMLTextAreaElement>(null);
+  // Dernière position du curseur dans le corps : un clic sur un bouton
+  // (« Insérer une citation », « Placer dans le texte ») fait perdre le focus
+  // à la zone de texte, on garde donc la position à chaque déplacement.
+  const curseur = useRef<number | null>(null);
   const [urgence, setUrgence] = useState(false);
   const [statut, setStatutLocal] = useState<StatutArticle>("brouillon");
   const [charge, setCharge] = useState(false);
@@ -173,15 +177,16 @@ export default function EditeurArticlePage() {
   /**
    * Insère un bloc (citation, repère de photo) à la position du curseur dans le
    * corps, séparé du texte voisin par une ligne vide (= un paragraphe à part).
-   * Sans curseur dans la zone, le bloc est ajouté à la fin.
+   * Si le curseur n'a jamais été placé dans la zone, le bloc est ajouté à la fin.
    */
   const insererDansCorps = (bloc: string) => {
-    const zone = zoneCorps.current;
-    const pos = zone && document.activeElement === zone ? zone.selectionStart : null;
+    const pos = curseur.current;
     setContenu((t) => {
-      const i = pos ?? t.length;
+      const i = pos === null ? t.length : Math.min(pos, t.length);
       const avant = t.slice(0, i).replace(/\s+$/, "");
       const apres = t.slice(i).replace(/^\s+/, "");
+      // Curseur replacé juste après le bloc inséré (insertions successives dans l'ordre)
+      curseur.current = (avant ? avant.length + 2 : 0) + bloc.length;
       return [avant, bloc, apres].filter(Boolean).join("\n\n");
     });
   };
@@ -383,6 +388,7 @@ export default function EditeurArticlePage() {
               id="contenu"
               ref={zoneCorps}
               value={contenu}
+              onSelect={(e) => { curseur.current = e.currentTarget.selectionStart; }}
               onChange={(e) => setContenu(e.target.value)}
               rows={14}
               className={`${champ} leading-6`}
