@@ -1,14 +1,14 @@
 // =====================================================================
 // Aperçu de partage (2026-12-25) — règles verrouillées :
-//  - image JPEG 1200 × 675, moins de 290 Ko, quelle que soit la photo
+//  - image JPEG 1200 × 900, moins de 290 Ko, quelle que soit la photo
 //    (paysage, portrait, panorama, photo très détaillée et lourde) ;
 //  - le serveur ne lit que les photos du site ou de son stockage Supabase
 //    (aucun téléchargement d'adresse tierce, aucune sortie de public/) ;
 //  - l'adresse de l'aperçu change quand la photo change (cache WhatsApp) ;
 //  - les balises de partage sont produites par le serveur (generateMetadata).
 // Révision du 2026-12-27 (l'image doit remplir la carte WhatsApp) :
-//  - format large 16:9 ;
-//  - photo 4:3, verticale ou carrée : toute la largeur, sans bandes floues ;
+//  - format 4:3 : photo 4:3 montrée entière ;
+//  - photo verticale ou carrée : toute la largeur, sans bandes floues ;
 //  - affiche / texte : toute la largeur, à partir du haut (logo et titre) ;
 //  - la version de composition entre dans l'adresse (les robots redemandent).
 // =====================================================================
@@ -79,10 +79,10 @@ async function verifier(tampon: Buffer) {
 }
 
 describe("fabrication de l'image d'aperçu", () => {
-  it("paysage 4:3 (cas courant), WebP lourd → JPEG 1200 × 675 < 290 Ko", async () => {
+  it("paysage 4:3 (cas courant), WebP lourd → JPEG 1200 × 900 < 290 Ko", async () => {
     await verifier(await apercuDepuisOctets(await photo(1600, 1200)));
   }, 30000);
-  it("portrait 9:16 → JPEG 1200 × 675", async () => {
+  it("portrait 9:16 → JPEG 1200 × 900", async () => {
     await verifier(await apercuDepuisOctets(await photo(720, 1280, "jpeg")));
   }, 30000);
   it("photos 4:3 et 3:4 : remplissent toute la largeur", async () => {

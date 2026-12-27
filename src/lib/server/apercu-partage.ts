@@ -7,14 +7,13 @@
 // et n'affiche que l'adresse. Les photos d'origine ne sont pas modifiées :
 // on fabrique à la demande une COPIE dédiée au partage, à partir de la
 // vraie photo à la une de l'article :
-//   - JPEG (lu par tous les robots d'aperçu), 1200 × 675 (format large 16:9 ;
-//     révisé le 2026-12-27, demande du fondateur : grande carte WhatsApp,
-//     image qui remplit le cadre, sans bandes floues ; en 4:3, WhatsApp
-//     n'affichait qu'une petite vignette) ;
-//   - léger (150 Ko visés) et préparé dès la lecture de la page : un robot
+//   - JPEG (lu par tous les robots d'aperçu), 1200 × 900 (format 4:3, celui de
+//     presque toutes les photos du site ; révisé le 2026-12-27, demande du
+//     fondateur : photo ENTIÈRE qui remplit la carte, sans bandes floues) ;
+//   - léger (220 Ko visés) et préparé dès la lecture de la page : un robot
 //     d'aperçu n'attend pas une image lente ;
-//   - photo paysage plus large que 16:9 : cadrage sur la zone d'intérêt ;
-//   - autre photo : toute la largeur, bande 16:9 autour du sujet
+//   - photo paysage plus large que 4:3 : cadrage sur la zone d'intérêt ;
+//   - autre photo : toute la largeur, bande 4:3 autour du sujet
 //     (zone d'intérêt détectée par sharp, avec une marge au-dessus des têtes) ;
 //   - affiche ou document vertical : toute la largeur, à partir du HAUT (logo et
 //     titre lisibles) ; le visuel complet reste visible dans l'article ;
@@ -32,13 +31,13 @@ import sharp from "sharp";
 import { fichierMediaLocal } from "./storage";
 
 export const APERCU_LARGEUR = 1200;
-export const APERCU_HAUTEUR = 675;
+export const APERCU_HAUTEUR = 900;
 /** Au-delà de ces proportions (bannière, panorama), l'image n'est plus recadrée. */
 const RATIO_MAX_REMPLI = 2;
 /** Poids maximal : WhatsApp ignore les images d'aperçu plus lourdes. */
 export const APERCU_POIDS_MAX = 290 * 1024;
 /** Poids visé : image vite téléchargée par WhatsApp. */
-const APERCU_POIDS_VISE = 150 * 1024;
+const APERCU_POIDS_VISE = 220 * 1024;
 /** Taille maximale de la photo source téléchargée (protection mémoire). */
 const SOURCE_POIDS_MAX = 15 * 1024 * 1024;
 
@@ -51,7 +50,7 @@ export const slugApercuValide = (slug: string) => /^[a-z0-9-]{1,200}$/.test(slug
 
 /** Version de la composition : la changer change l'adresse de toutes les images
  *  d'aperçu, donc WhatsApp, Facebook et X redemandent la nouvelle image. */
-export const VERSION_COMPOSITION = "4";
+export const VERSION_COMPOSITION = "5";
 
 /** Empreinte courte de l'adresse de la photo et de la version de composition :
  *  change si la photo ou la composition change (cache WhatsApp, Facebook, X). */
@@ -152,7 +151,7 @@ async function lireSource(url: string): Promise<Buffer> {
   return tampon;
 }
 
-/** Compose l'image 1200 × 675 à partir de la photo (sans la déformer). */
+/** Compose l'image 1200 × 900 à partir de la photo (sans la déformer). */
 async function composer(source: Buffer): Promise<ReturnType<typeof sharp>> {
   const base = sharp(source, { failOn: "error", limitInputPixels: 60_000_000 }).rotate();
   const meta = await base.metadata();
@@ -166,7 +165,7 @@ async function composer(source: Buffer): Promise<ReturnType<typeof sharp>> {
     return sharp(source).rotate().resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "cover", position: sharp.strategy.attention });
   }
 
-  // Moins large (4:3, carrée, verticale) : toute la largeur, sans bandes. Affiche
+  // Moins large (carrée, verticale) : toute la largeur, sans bandes. Affiche
   // ou document vertical : à partir du haut (logo, titre) ; photo : autour du sujet.
   if (ratio < APERCU_LARGEUR / APERCU_HAUTEUR) {
     const hauteurGardee = Math.min(hauteur, Math.max(1, Math.round((largeur * APERCU_HAUTEUR) / APERCU_LARGEUR)));
@@ -223,7 +222,7 @@ async function hautDuSujet(source: Buffer, largeur: number, hauteur: number, hau
 }
 
 /**
- * Fabrique l'image d'aperçu (JPEG 1200 × 675, 150 Ko visés, 290 au plus) de la photo donnée.
+ * Fabrique l'image d'aperçu (JPEG 1200 × 900, 220 Ko visés, 290 au plus) de la photo donnée.
  * La qualité baisse par paliers seulement si le poids dépasse le poids visé.
  */
 export async function fabriquerApercu(url: string): Promise<Buffer> {
