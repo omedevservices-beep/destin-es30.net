@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { articleParSlug, commentairesApprouves, memesRubrique, rubriqueParSlug } from "@/lib/server/contenu";
@@ -17,6 +18,7 @@ import { jetonVue } from "@/lib/server/vues";
 import { jetonCommentaire } from "@/lib/server/commentaires";
 import { SIGNATURE_STRUCTUREE, TELEPHONE_REDACTION } from "@/lib/signature";
 import { APERCU_HAUTEUR, APERCU_LARGEUR, versionPhoto } from "@/lib/server/apercu-partage";
+import { CARTE_HAUTEUR, CARTE_LARGEUR, carteEnCache, robotHorizontal, robotVertical, versionCarte } from "@/lib/server/carte-partage";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -44,6 +46,9 @@ function descriptionPartage(texte: string): string {
  *  - og:url, og:site_name et og:locale sont répétés ici : le bloc openGraph
  *    d'une page REMPLACE celui du layout (Next.js ne fusionne pas), ils
  *    disparaissaient donc des articles ;
+ *  - depuis le 2026-12-27, og:image est la carte VERTICALE 1200 × 1500
+ *    (<slug>.vertical.jpg) ; Facebook et LinkedIn, qui recadrent à
+ *    l'horizontale, et X (twitter:image) gardent la version 1200 × 630 ;
  *  - la photo à la une reste la seule image d'aperçu, même si l'article a
  *    2 à 4 photos (la galerie du corps n'est pas utilisée).
  */
@@ -61,6 +66,16 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     type: "image/jpeg",
     alt: a.image_alt && a.image_alt.length >= 8 ? a.image_alt : a.titre,
   };
+  const carte = {
+    url: `/apercu/${a.slug}.vertical.jpg?v=${versionCarte(a)}`,
+    width: CARTE_LARGEUR,
+    height: CARTE_HAUTEUR,
+    type: "image/jpeg",
+    alt: a.titre,
+  };
+  const agent = (await headers()).get("user-agent") ?? "";
+  // La carte se prépare pendant l'envoi de la page : le robot la demande juste après
+  if (robotVertical(agent)) carteEnCache(a.slug, a).catch(() => {});
   return {
     title: a.titre,
     description,
@@ -73,7 +88,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       locale: "fr_FR",
       type: "article",
       publishedTime: a.publie_le,
-      images: [image],
+      images: [robotHorizontal(agent) ? image : carte],
     },
     twitter: {
       card: "summary_large_image",
@@ -228,7 +243,7 @@ export default async function ArticlePage({ params }: Params) {
           </Reveal>
 
           {/* ---- Partage ---- */}
-          <ShareButtons titre={article.titre} />
+          <ShareButtons titre={article.titre} visuel={`/apercu/${article.slug}.vertical.jpg?v=${versionCarte(article)}`} />
 
         </article>
 

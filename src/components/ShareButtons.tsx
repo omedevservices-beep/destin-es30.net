@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "./Toast";
 
 /** Compte X de la rédaction (sans @), crédité dans chaque partage sur X. */
@@ -11,9 +11,12 @@ const COMPTE_X_REDACTION = "MakwalaMul36005";
  *  connexion dans un nouvel onglet ET copie le lien de l'article, prêt à coller. */
 const PHOENIX_CONNEXION = "https://phoenix-browser.com/account/login";
 
+/** Nom du fichier image transmis à l'application choisie ou téléchargé. */
+const NOM_VISUEL = "destinees30-article.jpg";
+
 /** Bloc « Partager cet article » — copie du lien + réseaux sociaux.
  *  Couleurs de fond choisies pour un contraste ≥ 4,5:1 avec le texte blanc (WCAG AA). */
-export default function ShareButtons({ titre }: { titre: string }) {
+export default function ShareButtons({ titre, visuel }: { titre: string; visuel: string }) {
   const [url, setUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const toast = useToast();
@@ -45,6 +48,43 @@ export default function ShareButtons({ titre }: { titre: string }) {
     }
   };
 
+  // Visuel vertical : envoyé comme une vraie image, avec le titre et le lien en
+  // légende. L'application l'affiche donc en grand, contrairement à l'aperçu
+  // d'un lien, dont elle choisit elle-même la taille. Sans partage de fichiers
+  // (la plupart des ordinateurs), l'image est téléchargée.
+  const fichier = useRef<File | null>(null);
+  const [preparation, setPreparation] = useState(false);
+  const partagerVisuel = async () => {
+    if (preparation) return;
+    setPreparation(true);
+    try {
+      if (!fichier.current) {
+        const reponse = await fetch(visuel);
+        if (!reponse.ok) throw new Error("visuel indisponible");
+        fichier.current = new File([await reponse.blob()], NOM_VISUEL, { type: "image/jpeg" });
+      }
+      const donnees = { files: [fichier.current], text: `${titre}\n${url}` };
+      if (navigator.canShare?.(donnees)) {
+        await navigator.share(donnees);
+      } else {
+        const adresse = URL.createObjectURL(fichier.current);
+        const lien = document.createElement("a");
+        lien.href = adresse;
+        lien.download = NOM_VISUEL;
+        lien.click();
+        setTimeout(() => URL.revokeObjectURL(adresse), 10_000);
+        toast.show("Visuel téléchargé : joignez-le à votre publication");
+      }
+    } catch (erreur) {
+      const nom = erreur instanceof Error ? erreur.name : "";
+      if (nom === "AbortError") return; // partage annulé par le lecteur
+      // Image arrivée trop tard : le navigateur exige un nouveau geste
+      toast.show(nom === "NotAllowedError" ? "Visuel prêt : touchez à nouveau le bouton" : "Visuel indisponible — réessayez ou copiez le lien");
+    } finally {
+      setPreparation(false);
+    }
+  };
+
   // Phoenix : copie le lien de l'article (sans bloquer l'ouverture de l'onglet,
   // assurée par le lien lui-même) puis prévient la rédaction qu'il est prêt.
   const versPhoenix = async () => {
@@ -61,6 +101,9 @@ export default function ShareButtons({ titre }: { titre: string }) {
       <h2 className="text-[22px] font-bold text-ink mb-4">Partager cet article :</h2>
       {/* Boutons « pilule » comme le modèle ; larges zones tactiles sur mobile */}
       <div className="flex flex-wrap gap-2.5">
+        <button type="button" onClick={partagerVisuel} aria-busy={preparation} className="pilule text-white bg-marine hover:bg-marine-hover">
+          {preparation ? "Préparation…" : "Partager le visuel"}
+        </button>
         <button type="button" onClick={copy} aria-live="polite" className="pilule pilule-contour bg-white text-muted hover:bg-soft">
           {copied ? "✓ Copié" : "Copier le lien"}
         </button>

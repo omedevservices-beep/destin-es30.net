@@ -143,7 +143,7 @@ export function photoTraitable(url: string): boolean {
 }
 
 /** Lit les octets de la photo source (disque ou stockage du site). */
-async function lireSource(url: string): Promise<Buffer> {
+export async function lireSource(url: string): Promise<Buffer> {
   if (url.startsWith("/")) {
     const media = fichierMediaLocal(url);
     if (media) return fs.readFile(media);
@@ -226,7 +226,7 @@ function fondFlou(source: Buffer): Promise<Buffer> {
  * (un peu sous le milieu) : la zone d'intérêt tombe souvent sur les corps ou
  * les mains, et les têtes, au-dessus, restaient sinon au ras du bord.
  */
-async function hautDuSujet(source: Buffer, largeur: number, hauteur: number, hauteurGardee: number): Promise<number> {
+export async function hautDuSujet(source: Buffer, largeur: number, hauteur: number, hauteurGardee: number): Promise<number> {
   // Analyse à la taille des photos du site (1600 px au plus) : sur une copie plus
   // petite, sharp place la zone d'intérêt différemment (têtes au ras du bord,
   // constaté sur les photos réelles)
@@ -254,10 +254,15 @@ export async function fabriquerApercu(url: string): Promise<Buffer> {
 
 /** Même traitement, à partir des octets de la photo (utilisé aussi par les tests). */
 export async function apercuDepuisOctets(source: Buffer): Promise<Buffer> {
-  const image = await composer(source);
-  const pixels = await image.flatten({ background: "#011854" }).toBuffer();
+  return encoderJpeg(await composer(source));
+}
+
+/** JPEG de moins de 290 Ko : la qualité baisse par paliers si nécessaire. */
+export async function encoderJpeg(image: ReturnType<typeof sharp>): Promise<Buffer> {
+  // Pixels bruts : pas de réencodage intermédiaire (lent, avec perte en WebP)
+  const { data, info } = await image.flatten({ background: "#011854" }).raw().toBuffer({ resolveWithObject: true });
   for (const qualite of [84, 76, 68, 60, 52]) {
-    const jpeg = await sharp(pixels).jpeg({ quality: qualite, mozjpeg: true, progressive: true }).toBuffer();
+    const jpeg = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }).jpeg({ quality: qualite, mozjpeg: true, progressive: true }).toBuffer();
     if (jpeg.length <= APERCU_POIDS_MAX || qualite === 52) return jpeg;
   }
   throw new Error("inaccessible");

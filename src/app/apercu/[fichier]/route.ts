@@ -6,23 +6,50 @@
 // twitter:image. Le paramètre ?v= (empreinte de la photo) change quand la
 // rédaction change la photo à la une, ce qui force WhatsApp et Facebook à
 // relire l'image au lieu de garder l'ancienne en cache.
+//
+// GET /apercu/<slug>.vertical.jpg — carte verticale 1200 × 1500 (photo et
+// texte), voir src/lib/server/carte-partage.tsx. Un slug ne contient jamais
+// de point : les deux adresses ne peuvent pas se confondre.
 // =====================================================================
 import { articleParSlug } from "@/lib/server/contenu";
 import { apercuEnCache, photoTraitable, slugApercuValide } from "@/lib/server/apercu-partage";
+import { carteEnCache } from "@/lib/server/carte-partage";
 
 export const runtime = "nodejs";
 
 /** Bannière officielle du site, pour les articles sans photo. */
 const BANNIERE = "/Assets/hero/nouveau/Bannière promotionnelle Destinées30.net.png";
 
+/** Un jour dans les navigateurs, une semaine dans les caches partagés ;
+ *  l'adresse change (?v=) quand l'image change. */
+const CACHE_LONG = "public, max-age=86400, s-maxage=604800";
+
+const reponseJpeg = (jpeg: Buffer, cache: string) =>
+  new Response(new Uint8Array(jpeg), {
+    headers: {
+      "content-type": "image/jpeg",
+      "content-length": String(jpeg.length),
+      "cache-control": cache,
+      "x-content-type-options": "nosniff",
+    },
+  });
+
 export async function GET(requete: Request, { params }: { params: Promise<{ fichier: string }> }) {
   const { fichier } = await params;
-  const slug = fichier.endsWith(".jpg") ? fichier.slice(0, -4) : "";
+  const vertical = fichier.endsWith(".vertical.jpg");
+  const slug = fichier.endsWith(".jpg") ? fichier.slice(0, vertical ? -13 : -4) : "";
   if (!slugApercuValide(slug)) return new Response("Introuvable", { status: 404 });
 
   const article = await articleParSlug(slug);
   // Seuls les articles publiés ont un aperçu (jamais un brouillon)
   if (!article || article.statut !== "publie") return new Response("Introuvable", { status: 404 });
+
+  if (vertical) {
+    const { jpeg, complete } = await carteEnCache(slug, article);
+    // Photo momentanément illisible : carte de secours, gardée peu de temps
+    return reponseJpeg(jpeg, complete ? CACHE_LONG : "public, max-age=60");
+  }
+
   // Article sans photo : bannière du site (seul cas où une image générique est utilisée)
   const photo = article.image || BANNIERE;
 
@@ -31,16 +58,7 @@ export async function GET(requete: Request, { params }: { params: Promise<{ fich
 
   try {
     const jpeg = await apercuEnCache(photo);
-    return new Response(new Uint8Array(jpeg), {
-      headers: {
-        "content-type": "image/jpeg",
-        "content-length": String(jpeg.length),
-        // Un jour dans les navigateurs, une semaine dans les caches partagés ;
-        // l'adresse change (?v=) quand la photo change.
-        "cache-control": "public, max-age=86400, s-maxage=604800",
-        "x-content-type-options": "nosniff",
-      },
-    });
+    return reponseJpeg(jpeg, CACHE_LONG);
   } catch {
     // Photo source illisible : le partage garde au moins la photo d'origine
     const origine = photo.startsWith("/") ? new URL(photo, requete.url).toString() : photo;
