@@ -28,6 +28,7 @@ import sharp, { type OutputInfo } from "sharp";
 import type { Article } from "../types";
 import { formatDateLongue } from "../utils";
 import { encoderJpeg, estVisuel, hautDuSujet, lireSource, mesurerImage, photoTraitable } from "./apercu-partage";
+import { stoquerFichier, urlMedia } from "./storage";
 
 export const CARTE_LARGEUR = 1200;
 export const CARTE_HAUTEUR = 1500;
@@ -43,7 +44,7 @@ export type ContenuCarte = Pick<Article, "titre" | "chapeau" | "badge" | "publie
 /** Empreinte de tout ce qui est visible sur la carte. */
 export function versionCarte(a: ContenuCarte): string {
   return createHash("sha256")
-    .update(JSON.stringify([VERSION_CARTE, a.image ?? "", a.titre, a.chapeau, a.badge ?? "", a.publie_le]))
+    .update(JSON.stringify([VERSION_CARTE, domaine() ?? "", a.image ?? "", a.titre, a.chapeau, a.badge ?? "", a.publie_le]))
     .digest("hex")
     .slice(0, 10);
 }
@@ -124,15 +125,15 @@ function Logo({ taille, clair }: { taille: number; clair?: boolean }) {
   );
 }
 
-/** Adresse affichée en bas de la carte : le domaine public du site. */
-function domaine(): string {
+/** Domaine public du site, affiché en bas de la carte (null en développement). */
+function domaine(): string | null {
   try {
     const hote = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "").hostname;
     if (hote.includes(".") && !/^[\d.]+$/.test(hote)) return hote.replace(/^www\./, "");
   } catch {
-    // variable absente : nom du média ci-dessous
+    // variable absente ou invalide
   }
-  return "Presse écrite en ligne";
+  return null;
 }
 
 /** Bloc éditorial (et panneau du média quand il n'y a pas de photo), en PNG. */
@@ -165,7 +166,7 @@ async function dessinerTexte(a: ContenuCarte, hauteur: number, panneau: number):
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", borderTop: "2px solid #dbe2ee", paddingTop: 18, fontSize: 26, fontWeight: 500, color: "#1a1f2e" }}>
             <span>{formatDateLongue(a.publie_le)}</span>
-            <span style={{ color: "#0151d2", fontWeight: 700 }}>{domaine()}</span>
+            <span style={{ color: "#0151d2", fontWeight: 700 }}>{domaine() ?? "Presse écrite en ligne"}</span>
           </div>
         </div>
       </div>
@@ -203,18 +204,54 @@ async function fabriquerCarte(a: ContenuCarte): Promise<Carte> {
   }
 }
 
+/**
+ * Copie durable de la carte dans le stockage du site (« partage/… ») : elle
+ * n'est fabriquée qu'une fois, même si le serveur redémarre. Le nom contient la
+ * version : une carte modifiée est un nouveau fichier. En production seulement ;
+ * toute erreur est sans effet (la carte est alors refabriquée).
+ */
+const cheminCarte = (cle: string) => `partage/${cle}.jpg`;
+const stockageActif = () => !process.env.VITEST && domaine() !== null && urlMedia("x").startsWith("https://");
+
+async function lireCarteEnregistree(cle: string): Promise<Buffer | null> {
+  if (!stockageActif()) return null;
+  try {
+    const reponse = await fetch(urlMedia(cheminCarte(cle)), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(4000) });
+    if (!reponse.ok || reponse.headers.get("content-type") !== "image/jpeg") return null;
+    return Buffer.from(await reponse.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+function enregistrerCarte(cle: string, jpeg: Buffer): void {
+  if (!stockageActif()) return;
+  stoquerFichier(cheminCarte(cle), jpeg, "image/jpeg").catch((erreur: unknown) => {
+    console.warn("[partage] carte non enregistrée :", erreur instanceof Error ? erreur.message : erreur);
+  });
+}
+
+async function obtenirCarte(cle: string, a: ContenuCarte): Promise<Carte> {
+  const enregistree = await lireCarteEnregistree(cle);
+  if (enregistree) return { jpeg: enregistree, complete: true };
+  // Une seule fabrication à la fois : le petit serveur en ligne manque sinon de
+  // mémoire et de processeur quand plusieurs articles sont demandés ensemble.
+  const calcul = file.then(() => fabriquerCarte(a));
+  file = calcul.catch(() => {});
+  const carte = await calcul;
+  if (carte.complete) enregistrerCarte(cle, carte.jpeg);
+  return carte;
+}
+let file: Promise<unknown> = Promise.resolve();
+
 // Cache mémoire (40 cartes, ~10 Mo). La promesse est gardée : des demandes
 // simultanées partagent un seul calcul. Un résultat incomplet n'est pas retenu.
 const cache = new Map<string, Promise<Carte>>();
-// Une seule fabrication à la fois : le petit serveur en ligne manque sinon de
-// mémoire et de processeur quand plusieurs articles sont demandés ensemble.
-let file: Promise<unknown> = Promise.resolve();
 export function carteEnCache(slug: string, a: ContenuCarte): Promise<Carte> {
-  const cle = `${slug}|${versionCarte(a)}`;
+  const cle = `${slug}-${versionCarte(a)}`;
   const present = cache.get(cle);
   if (present) return present;
-  const calcul = file.then(() => fabriquerCarte(a));
-  file = calcul.catch(() => {});
+  const calcul = obtenirCarte(cle, a);
   cache.set(cle, calcul);
   calcul.then((c) => { if (!c.complete) cache.delete(cle); }, () => cache.delete(cle));
   if (cache.size > 40) cache.delete(cache.keys().next().value as string);

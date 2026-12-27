@@ -34,6 +34,11 @@ import path from "node:path";
 import sharp from "sharp";
 import { fichierMediaLocal } from "./storage";
 
+// Le serveur en ligne a peu de mémoire : sharp n'y garde rien entre deux images
+// et n'utilise qu'un fil (il redémarrait après une trentaine de fabrications).
+sharp.cache(false);
+sharp.concurrency(1);
+
 export const APERCU_LARGEUR = 1200;
 export const APERCU_HAUTEUR = 630;
 /** Poids maximal visé : WhatsApp ignore les images d'aperçu plus lourdes. */
@@ -234,11 +239,16 @@ export async function hautDuSujet(source: Buffer, largeur: number, hauteur: numb
   const l = Math.max(1, Math.round(largeur * echelle));
   const hTotale = Math.max(1, Math.round(hauteur * echelle));
   const h = Math.max(1, Math.min(hTotale, Math.round(hauteurGardee * echelle)));
-  // Deux étapes : sharp n'applique qu'un seul redimensionnement par chaîne
-  // (pixels bruts entre les deux : réencoder en WebP prenait plusieurs secondes en ligne)
-  const reduite = await sharp(source).rotate().resize(l, hTotale, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
-  const { info } = await sharp(reduite.data, { raw: { width: l, height: hTotale, channels: reduite.info.channels } })
+  // Photo déjà assez petite (cas courant) : lue directement, sans copie en mémoire.
+  // Sinon deux étapes, sharp n'appliquant qu'un seul redimensionnement par chaîne.
+  let photo = sharp(source).rotate();
+  if (echelle < 1) {
+    const { data, info } = await photo.resize(l, hTotale, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+    photo = sharp(data, { raw: { width: l, height: hTotale, channels: info.channels } });
+  }
+  const { info } = await photo
     .resize(l, h, { fit: "cover", position: sharp.strategy.attention })
+    .extractChannel(0) // seule la position trouvée compte, pas les pixels
     .raw()
     .toBuffer({ resolveWithObject: true });
   const offset = (info as { cropOffsetTop?: number }).cropOffsetTop;
