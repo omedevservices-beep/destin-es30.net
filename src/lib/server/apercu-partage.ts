@@ -235,9 +235,11 @@ export async function hautDuSujet(source: Buffer, largeur: number, hauteur: numb
   const hTotale = Math.max(1, Math.round(hauteur * echelle));
   const h = Math.max(1, Math.min(hTotale, Math.round(hauteurGardee * echelle)));
   // Deux étapes : sharp n'applique qu'un seul redimensionnement par chaîne
-  const reduite = await sharp(source).rotate().resize(l, hTotale, { fit: "fill" }).toBuffer();
-  const { info } = await sharp(reduite)
+  // (pixels bruts entre les deux : réencoder en WebP prenait plusieurs secondes en ligne)
+  const reduite = await sharp(source).rotate().resize(l, hTotale, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  const { info } = await sharp(reduite.data, { raw: { width: l, height: hTotale, channels: reduite.info.channels } })
     .resize(l, h, { fit: "cover", position: sharp.strategy.attention })
+    .raw()
     .toBuffer({ resolveWithObject: true });
   const offset = (info as { cropOffsetTop?: number }).cropOffsetTop;
   const centre = (offset === undefined ? (hTotale - h) / 2 : Math.abs(offset)) / echelle + hauteurGardee / 2;
@@ -259,11 +261,12 @@ export async function apercuDepuisOctets(source: Buffer): Promise<Buffer> {
 
 /** JPEG de moins de 290 Ko : la qualité baisse par paliers si nécessaire. */
 export async function encoderJpeg(image: ReturnType<typeof sharp>): Promise<Buffer> {
-  // Pixels bruts : pas de réencodage intermédiaire (lent, avec perte en WebP)
+  // Pixels bruts : pas de réencodage intermédiaire (lent, avec perte en WebP).
+  // JPEG standard : mozjpeg est environ 10 fois plus lent, or un robot d'aperçu attend peu.
   const { data, info } = await image.flatten({ background: "#011854" }).raw().toBuffer({ resolveWithObject: true });
-  for (const qualite of [84, 76, 68, 60, 52]) {
-    const jpeg = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }).jpeg({ quality: qualite, mozjpeg: true, progressive: true }).toBuffer();
-    if (jpeg.length <= APERCU_POIDS_MAX || qualite === 52) return jpeg;
+  for (const qualite of [82, 74, 66, 58, 50, 40]) {
+    const jpeg = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }).jpeg({ quality: qualite }).toBuffer();
+    if (jpeg.length <= APERCU_POIDS_MAX || qualite === 40) return jpeg;
   }
   throw new Error("inaccessible");
 }

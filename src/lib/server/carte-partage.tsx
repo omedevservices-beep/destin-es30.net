@@ -206,11 +206,15 @@ async function fabriquerCarte(a: ContenuCarte): Promise<Carte> {
 // Cache mémoire (40 cartes, ~10 Mo). La promesse est gardée : des demandes
 // simultanées partagent un seul calcul. Un résultat incomplet n'est pas retenu.
 const cache = new Map<string, Promise<Carte>>();
+// Une seule fabrication à la fois : le petit serveur en ligne manque sinon de
+// mémoire et de processeur quand plusieurs articles sont demandés ensemble.
+let file: Promise<unknown> = Promise.resolve();
 export function carteEnCache(slug: string, a: ContenuCarte): Promise<Carte> {
   const cle = `${slug}|${versionCarte(a)}`;
   const present = cache.get(cle);
   if (present) return present;
-  const calcul = fabriquerCarte(a);
+  const calcul = file.then(() => fabriquerCarte(a));
+  file = calcul.catch(() => {});
   cache.set(cle, calcul);
   calcul.then((c) => { if (!c.complete) cache.delete(cle); }, () => cache.delete(cle));
   if (cache.size > 40) cache.delete(cache.keys().next().value as string);

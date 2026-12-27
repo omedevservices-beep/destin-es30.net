@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { articleParSlug, commentairesApprouves, memesRubrique, rubriqueParSlug } from "@/lib/server/contenu";
@@ -74,8 +75,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     alt: a.titre,
   };
   const agent = (await headers()).get("user-agent") ?? "";
-  // La carte se prépare pendant l'envoi de la page : le robot la demande juste après
-  if (robotVertical(agent)) carteEnCache(a.slug, a).catch(() => {});
+  // Robot : la carte se prépare pendant l'envoi de la page, il la demande juste après.
+  // Lecteur : après l'envoi de la page, pour qu'elle soit prête s'il partage le lien.
+  const preparer = () => carteEnCache(a.slug, a).then(() => {}, () => {});
+  if (robotVertical(agent)) void preparer();
+  else after(preparer);
   return {
     title: a.titre,
     description,
