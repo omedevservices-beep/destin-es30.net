@@ -7,17 +7,21 @@
 // et n'affiche que l'adresse. Les photos d'origine ne sont pas modifiées :
 // on fabrique à la demande une COPIE dédiée au partage, à partir de la
 // vraie photo à la une de l'article :
-//   - JPEG (lu par tous les robots d'aperçu), 1200 × 900 (format 4:3, celui de
-//     presque toutes les photos du site ; révisé le 2026-12-27, demande du
-//     fondateur : photo ENTIÈRE qui remplit la carte, sans bandes floues) ;
-//   - léger (220 Ko visés) et préparé dès la lecture de la page : un robot
-//     d'aperçu n'attend pas une image lente ;
-//   - photo paysage plus large que 4:3 : cadrage sur la zone d'intérêt ;
-//   - autre photo : toute la largeur, bande 4:3 autour du sujet
-//     (zone d'intérêt détectée par sharp, avec une marge au-dessus des têtes) ;
-//   - affiche ou document vertical : toute la largeur, à partir du HAUT (logo et
-//     titre lisibles) ; le visuel complet reste visible dans l'article ;
-//   - panorama ou bannière très large : image entière sur fond flou.
+//   - JPEG (lu par tous les robots d'aperçu), 1200 × 630 (format 1,91:1
+//     recommandé par Facebook/WhatsApp et X « summary_large_image ») ;
+//   - moins de 300 Ko (limite pratique de WhatsApp) ;
+//   - photo paysage : cadrage intelligent (zone d'intérêt conservée) ;
+//   - photo verticale ou carrée (révisé le 2026-12-25, demande du fondateur :
+//     la photo entière à 630 px de haut n'occupait qu'un tiers de la carte) :
+//     on garde AU MOINS 65 % de sa hauteur, autour du sujet (zone d'intérêt
+//     détectée par sharp, avec une marge au-dessus des têtes), et on l'agrandit
+//     au maximum ; le fond flou ne couvre plus que l'éventuel reste. Mesuré sur
+//     les photos réelles du site : groupe CANAD de 39 % à 61 % de la largeur
+//     (personnes entières, pieds compris), portrait N&B de 58 % à 89 %,
+//     portraits 9:16 de 30 % à 45 %, aucune tête coupée ;
+//   - affiche, visuel ou document (texte, graphisme) : jamais recadré, montré
+//     ENTIER sur un fond flou d'elle-même (un texte coupé serait illisible) ;
+//   - panorama très large : photo entière sur fond flou.
 //
 // Sécurité : la photo n'est lue que sur le disque du site (public/, médias
 // locaux) ou téléchargée depuis le stockage Supabase du site. Aucune autre
@@ -31,13 +35,9 @@ import sharp from "sharp";
 import { fichierMediaLocal } from "./storage";
 
 export const APERCU_LARGEUR = 1200;
-export const APERCU_HAUTEUR = 900;
-/** Au-delà de ces proportions (bannière, panorama), l'image n'est plus recadrée. */
-const RATIO_MAX_REMPLI = 2;
-/** Poids maximal : WhatsApp ignore les images d'aperçu plus lourdes. */
+export const APERCU_HAUTEUR = 630;
+/** Poids maximal visé : WhatsApp ignore les images d'aperçu plus lourdes. */
 export const APERCU_POIDS_MAX = 290 * 1024;
-/** Poids visé : image vite téléchargée par WhatsApp. */
-const APERCU_POIDS_VISE = 220 * 1024;
 /** Taille maximale de la photo source téléchargée (protection mémoire). */
 const SOURCE_POIDS_MAX = 15 * 1024 * 1024;
 
@@ -50,7 +50,7 @@ export const slugApercuValide = (slug: string) => /^[a-z0-9-]{1,200}$/.test(slug
 
 /** Version de la composition : la changer change l'adresse de toutes les images
  *  d'aperçu, donc WhatsApp, Facebook et X redemandent la nouvelle image. */
-export const VERSION_COMPOSITION = "5";
+export const VERSION_COMPOSITION = "2";
 
 /** Empreinte courte de l'adresse de la photo et de la version de composition :
  *  change si la photo ou la composition change (cache WhatsApp, Facebook, X). */
@@ -58,9 +58,20 @@ export function versionPhoto(url: string): string {
   return createHash("sha256").update(`${VERSION_COMPOSITION}|${url}`).digest("hex").slice(0, 10);
 }
 
+/** Part minimale de la hauteur d'une photo verticale ou carrée gardée dans l'aperçu. */
+export const PART_HAUTEUR_GARDEE = 0.65;
 /** Position du centre du sujet dans la bande gardée (0 = haut, 1 = bas) : un peu
  *  sous le milieu, pour laisser de la marge au-dessus des têtes. */
 export const POSITION_SUJET = 0.58;
+
+/**
+ * Proportions de la partie gardée d'une photo verticale ou carrée de
+ * proportions `ratio` : la plus large possible (jusqu'au format de la carte,
+ * 1,91:1) sans retirer plus de 35 % de sa hauteur.
+ */
+export function fenetrePartage(ratio: number): number {
+  return Math.min(APERCU_LARGEUR / APERCU_HAUTEUR, ratio / PART_HAUTEUR_GARDEE);
+}
 
 /** Seuils de la détection « visuel » (affiche, document, logo) — voir mesurerImage. */
 export const SEUIL_BORDS_NETS = 0.035;
@@ -76,7 +87,7 @@ export const SEUIL_APLATS = 0.75;
  * Étalonnage (images réelles du site et affiches de test, formats verticaux et
  * carrés) : photos ≤ 0,016 de bords nets et ≤ 0,65 d'aplats ; visuels ≥ 0,052
  * de bords nets ou ≥ 0,80 d'aplats. Les seuils sont au milieu : en cas de
- * doute, l'image est traitée en visuel : cadrée à partir du haut.
+ * doute, l'image est traitée en visuel, dont le traitement ne coupe jamais rien.
  * Utilisée seulement pour les formats verticaux et carrés : sur les photos
  * horizontales très détaillées (foules), la mesure se confond avec un visuel.
  */
@@ -105,7 +116,7 @@ export async function mesurerImage(source: Buffer): Promise<{ bordsNets: number;
   return { bordsNets: nets / (L * H), aplats: plats / (L * H) };
 }
 
-/** Visuel graphique (cadré à partir du haut) d'après les mesures de mesurerImage. */
+/** Visuel graphique (jamais recadré) d'après les mesures de mesurerImage. */
 export const estVisuel = (m: { bordsNets: number; aplats: number }) => m.bordsNets >= SEUIL_BORDS_NETS || m.aplats >= SEUIL_APLATS;
 
 /** Hôte du stockage Supabase du site (seule source distante autorisée). */
@@ -151,7 +162,7 @@ async function lireSource(url: string): Promise<Buffer> {
   return tampon;
 }
 
-/** Compose l'image 1200 × 900 à partir de la photo (sans la déformer). */
+/** Compose l'image 1200 × 630 à partir de la photo (sans la déformer). */
 async function composer(source: Buffer): Promise<ReturnType<typeof sharp>> {
   const base = sharp(source, { failOn: "error", limitInputPixels: 60_000_000 }).rotate();
   const meta = await base.metadata();
@@ -159,24 +170,38 @@ async function composer(source: Buffer): Promise<ReturnType<typeof sharp>> {
   const hauteur = meta.autoOrient?.height ?? meta.height ?? 0;
   if (!largeur || !hauteur) throw new Error("photo illisible");
   const ratio = largeur / hauteur;
+  const cible = APERCU_LARGEUR / APERCU_HAUTEUR;
 
-  // Au moins aussi large que la carte : remplissage, zone d'intérêt conservée
-  if (ratio >= APERCU_LARGEUR / APERCU_HAUTEUR && ratio <= RATIO_MAX_REMPLI) {
+  // Paysage proche du format de la carte : remplissage, zone d'intérêt conservée
+  // (règle déjà en ligne, inchangée ; la mesure « visuel » n'est pas fiable sur
+  // les photos horizontales très détaillées : foules, marchandises).
+  if (ratio >= 1.3 && ratio <= 2.4) {
     return sharp(source).rotate().resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "cover", position: sharp.strategy.attention });
   }
 
-  // Moins large (carrée, verticale) : toute la largeur, sans bandes. Affiche
-  // ou document vertical : à partir du haut (logo, titre) ; photo : autour du sujet.
-  if (ratio < APERCU_LARGEUR / APERCU_HAUTEUR) {
-    const hauteurGardee = Math.min(hauteur, Math.max(1, Math.round((largeur * APERCU_HAUTEUR) / APERCU_LARGEUR)));
-    const haut = ratio < 1.3 && estVisuel(await mesurerImage(source)) ? 0 : await hautDuSujet(source, largeur, hauteur, hauteurGardee);
-    return sharp(source)
+  // Verticale ou carrée : photo ou visuel (affiche, texte) ? Séparation nette
+  // mesurée sur les images réelles du site pour ces formats.
+  const visuel = ratio < 1.3 && estVisuel(await mesurerImage(source));
+
+  // Photo verticale ou carrée : partie gardée autour du sujet, agrandie au maximum
+  if (!visuel && ratio < 1.3) {
+    const fenetre = fenetrePartage(ratio);
+    if (fenetre >= cible * 0.99) {
+      // La partie gardée a déjà le format de la carte : elle la remplit entièrement
+      return sharp(source).rotate().resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "cover", position: sharp.strategy.attention });
+    }
+    const hauteurGardee = Math.round(largeur / fenetre);
+    const haut = await hautDuSujet(source, largeur, hauteur, hauteurGardee);
+    const largeurAffichee = Math.round(APERCU_HAUTEUR * fenetre);
+    const premierPlan = await sharp(source)
       .rotate()
       .extract({ left: 0, top: haut, width: largeur, height: hauteurGardee })
-      .resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "fill" });
+      .resize(largeurAffichee, APERCU_HAUTEUR, { fit: "fill" })
+      .toBuffer();
+    return sharp(await fondFlou(source)).composite([{ input: premierPlan, gravity: "center" }]);
   }
 
-  // Panorama ou bannière très large : image ENTIÈRE sur fond flou
+  // Visuel (affiche, texte) ou panorama très large : image ENTIÈRE sur fond flou
   const premierPlan = await sharp(source)
     .rotate()
     .resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "inside", withoutEnlargement: false })
@@ -210,11 +235,9 @@ async function hautDuSujet(source: Buffer, largeur: number, hauteur: number, hau
   const hTotale = Math.max(1, Math.round(hauteur * echelle));
   const h = Math.max(1, Math.min(hTotale, Math.round(hauteurGardee * echelle)));
   // Deux étapes : sharp n'applique qu'un seul redimensionnement par chaîne
-  // (pixels bruts : réencoder en WebP à chaque étape prenait plusieurs secondes en ligne)
-  const reduite = await sharp(source).rotate().resize(l, hTotale, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
-  const { info } = await sharp(reduite.data, { raw: reduite.info })
+  const reduite = await sharp(source).rotate().resize(l, hTotale, { fit: "fill" }).toBuffer();
+  const { info } = await sharp(reduite)
     .resize(l, h, { fit: "cover", position: sharp.strategy.attention })
-    .raw()
     .toBuffer({ resolveWithObject: true });
   const offset = (info as { cropOffsetTop?: number }).cropOffsetTop;
   const centre = (offset === undefined ? (hTotale - h) / 2 : Math.abs(offset)) / echelle + hauteurGardee / 2;
@@ -222,8 +245,8 @@ async function hautDuSujet(source: Buffer, largeur: number, hauteur: number, hau
 }
 
 /**
- * Fabrique l'image d'aperçu (JPEG 1200 × 900, 220 Ko visés, 290 au plus) de la photo donnée.
- * La qualité baisse par paliers seulement si le poids dépasse le poids visé.
+ * Fabrique l'image d'aperçu (JPEG 1200 × 630, < 290 Ko) de la photo donnée.
+ * La qualité baisse par paliers seulement si le poids dépasse la limite.
  */
 export async function fabriquerApercu(url: string): Promise<Buffer> {
   return apercuDepuisOctets(await lireSource(url));
@@ -232,10 +255,10 @@ export async function fabriquerApercu(url: string): Promise<Buffer> {
 /** Même traitement, à partir des octets de la photo (utilisé aussi par les tests). */
 export async function apercuDepuisOctets(source: Buffer): Promise<Buffer> {
   const image = await composer(source);
-  const pixels = await image.flatten({ background: "#011854" }).raw().toBuffer({ resolveWithObject: true });
-  for (const qualite of [80, 70, 60, 50, 40]) {
-    const jpeg = await sharp(pixels.data, { raw: pixels.info }).jpeg({ quality: qualite }).toBuffer();
-    if (jpeg.length <= APERCU_POIDS_VISE || qualite === 40) return jpeg;
+  const pixels = await image.flatten({ background: "#011854" }).toBuffer();
+  for (const qualite of [84, 76, 68, 60, 52]) {
+    const jpeg = await sharp(pixels).jpeg({ quality: qualite, mozjpeg: true, progressive: true }).toBuffer();
+    if (jpeg.length <= APERCU_POIDS_MAX || qualite === 52) return jpeg;
   }
   throw new Error("inaccessible");
 }
@@ -244,20 +267,12 @@ export async function apercuDepuisOctets(source: Buffer): Promise<Buffer> {
 // Petit cache mémoire : les robots d'aperçu redemandent souvent la même
 // image (plusieurs partages d'affilée). 40 aperçus au plus (~6 Mo).
 // ---------------------------------------------------------------------
-// La promesse est gardée : la page et la demande d'image partagent un seul calcul.
-const cache = new Map<string, Promise<Buffer>>();
-export function apercuEnCache(url: string): Promise<Buffer> {
+const cache = new Map<string, Buffer>();
+export async function apercuEnCache(url: string): Promise<Buffer> {
   const present = cache.get(url);
   if (present) return present;
-  const calcul = fabriquerApercu(url);
-  cache.set(url, calcul);
-  // Un échec n'est pas retenu : la prochaine demande réessaie
-  calcul.catch(() => cache.delete(url));
+  const jpeg = await fabriquerApercu(url);
+  cache.set(url, jpeg);
   if (cache.size > 40) cache.delete(cache.keys().next().value as string);
-  return calcul;
-}
-
-/** Prépare l'aperçu en arrière-plan pendant l'envoi de la page (sans l'attendre). */
-export function preparerApercu(url: string): void {
-  if (photoTraitable(url)) apercuEnCache(url).catch(() => {});
+  return jpeg;
 }
