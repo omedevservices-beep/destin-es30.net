@@ -7,13 +7,14 @@
 // et n'affiche que l'adresse. Les photos d'origine ne sont pas modifiées :
 // on fabrique à la demande une COPIE dédiée au partage, à partir de la
 // vraie photo à la une de l'article :
-//   - JPEG (lu par tous les robots d'aperçu), 1200 × 900 (format 4:3, celui de
-//     presque toutes les photos du site ; révisé le 2026-12-27, demande du
-//     fondateur : l'image doit remplir la carte WhatsApp, sans bandes floues) ;
-//   - moins de 300 Ko (limite pratique de WhatsApp) ;
-//   - photo 4:3 : montrée entière ; autre photo paysage : cadrage intelligent
-//     (zone d'intérêt conservée) ;
-//   - photo verticale ou carrée : toute la largeur, bande 4:3 autour du sujet
+//   - JPEG (lu par tous les robots d'aperçu), 1200 × 675 (format large 16:9 ;
+//     révisé le 2026-12-27, demande du fondateur : grande carte WhatsApp,
+//     image qui remplit le cadre, sans bandes floues ; en 4:3, WhatsApp
+//     n'affichait qu'une petite vignette) ;
+//   - léger (150 Ko visés) et préparé dès la lecture de la page : un robot
+//     d'aperçu n'attend pas une image lente ;
+//   - photo paysage plus large que 16:9 : cadrage sur la zone d'intérêt ;
+//   - autre photo : toute la largeur, bande 16:9 autour du sujet
 //     (zone d'intérêt détectée par sharp, avec une marge au-dessus des têtes) ;
 //   - affiche ou document vertical : toute la largeur, à partir du HAUT (logo et
 //     titre lisibles) ; le visuel complet reste visible dans l'article ;
@@ -31,11 +32,13 @@ import sharp from "sharp";
 import { fichierMediaLocal } from "./storage";
 
 export const APERCU_LARGEUR = 1200;
-export const APERCU_HAUTEUR = 900;
+export const APERCU_HAUTEUR = 675;
 /** Au-delà de ces proportions (bannière, panorama), l'image n'est plus recadrée. */
 const RATIO_MAX_REMPLI = 2;
-/** Poids maximal visé : WhatsApp ignore les images d'aperçu plus lourdes. */
+/** Poids maximal : WhatsApp ignore les images d'aperçu plus lourdes. */
 export const APERCU_POIDS_MAX = 290 * 1024;
+/** Poids visé : image vite téléchargée par WhatsApp. */
+const APERCU_POIDS_VISE = 150 * 1024;
 /** Taille maximale de la photo source téléchargée (protection mémoire). */
 const SOURCE_POIDS_MAX = 15 * 1024 * 1024;
 
@@ -48,7 +51,7 @@ export const slugApercuValide = (slug: string) => /^[a-z0-9-]{1,200}$/.test(slug
 
 /** Version de la composition : la changer change l'adresse de toutes les images
  *  d'aperçu, donc WhatsApp, Facebook et X redemandent la nouvelle image. */
-export const VERSION_COMPOSITION = "3";
+export const VERSION_COMPOSITION = "4";
 
 /** Empreinte courte de l'adresse de la photo et de la version de composition :
  *  change si la photo ou la composition change (cache WhatsApp, Facebook, X). */
@@ -149,7 +152,7 @@ async function lireSource(url: string): Promise<Buffer> {
   return tampon;
 }
 
-/** Compose l'image 1200 × 900 à partir de la photo (sans la déformer). */
+/** Compose l'image 1200 × 675 à partir de la photo (sans la déformer). */
 async function composer(source: Buffer): Promise<ReturnType<typeof sharp>> {
   const base = sharp(source, { failOn: "error", limitInputPixels: 60_000_000 }).rotate();
   const meta = await base.metadata();
@@ -158,17 +161,16 @@ async function composer(source: Buffer): Promise<ReturnType<typeof sharp>> {
   if (!largeur || !hauteur) throw new Error("photo illisible");
   const ratio = largeur / hauteur;
 
-  // Paysage : remplissage de la carte, zone d'intérêt conservée (une photo 4:3
-  // est montrée entière)
-  if (ratio >= 1.3 && ratio <= RATIO_MAX_REMPLI) {
+  // Au moins aussi large que la carte : remplissage, zone d'intérêt conservée
+  if (ratio >= APERCU_LARGEUR / APERCU_HAUTEUR && ratio <= RATIO_MAX_REMPLI) {
     return sharp(source).rotate().resize(APERCU_LARGEUR, APERCU_HAUTEUR, { fit: "cover", position: sharp.strategy.attention });
   }
 
-  // Verticale ou carrée : toute la largeur, sans bandes sur les côtés. Affiche ou
-  // document : à partir du haut (logo, titre) ; photo : autour du sujet.
-  if (ratio < 1.3) {
+  // Moins large (4:3, carrée, verticale) : toute la largeur, sans bandes. Affiche
+  // ou document vertical : à partir du haut (logo, titre) ; photo : autour du sujet.
+  if (ratio < APERCU_LARGEUR / APERCU_HAUTEUR) {
     const hauteurGardee = Math.min(hauteur, Math.max(1, Math.round((largeur * APERCU_HAUTEUR) / APERCU_LARGEUR)));
-    const haut = estVisuel(await mesurerImage(source)) ? 0 : await hautDuSujet(source, largeur, hauteur, hauteurGardee);
+    const haut = ratio < 1.3 && estVisuel(await mesurerImage(source)) ? 0 : await hautDuSujet(source, largeur, hauteur, hauteurGardee);
     return sharp(source)
       .rotate()
       .extract({ left: 0, top: haut, width: largeur, height: hauteurGardee })
@@ -219,8 +221,8 @@ async function hautDuSujet(source: Buffer, largeur: number, hauteur: number, hau
 }
 
 /**
- * Fabrique l'image d'aperçu (JPEG 1200 × 900, < 290 Ko) de la photo donnée.
- * La qualité baisse par paliers seulement si le poids dépasse la limite.
+ * Fabrique l'image d'aperçu (JPEG 1200 × 675, 150 Ko visés, 290 au plus) de la photo donnée.
+ * La qualité baisse par paliers seulement si le poids dépasse le poids visé.
  */
 export async function fabriquerApercu(url: string): Promise<Buffer> {
   return apercuDepuisOctets(await lireSource(url));
@@ -230,9 +232,9 @@ export async function fabriquerApercu(url: string): Promise<Buffer> {
 export async function apercuDepuisOctets(source: Buffer): Promise<Buffer> {
   const image = await composer(source);
   const pixels = await image.flatten({ background: "#011854" }).toBuffer();
-  for (const qualite of [84, 76, 68, 60, 52]) {
-    const jpeg = await sharp(pixels).jpeg({ quality: qualite, mozjpeg: true, progressive: true }).toBuffer();
-    if (jpeg.length <= APERCU_POIDS_MAX || qualite === 52) return jpeg;
+  for (const qualite of [80, 70, 60, 50, 40]) {
+    const jpeg = await sharp(pixels).jpeg({ quality: qualite }).toBuffer();
+    if (jpeg.length <= APERCU_POIDS_VISE || qualite === 40) return jpeg;
   }
   throw new Error("inaccessible");
 }
@@ -241,12 +243,20 @@ export async function apercuDepuisOctets(source: Buffer): Promise<Buffer> {
 // Petit cache mémoire : les robots d'aperçu redemandent souvent la même
 // image (plusieurs partages d'affilée). 40 aperçus au plus (~6 Mo).
 // ---------------------------------------------------------------------
-const cache = new Map<string, Buffer>();
-export async function apercuEnCache(url: string): Promise<Buffer> {
+// La promesse est gardée : la page et la demande d'image partagent un seul calcul.
+const cache = new Map<string, Promise<Buffer>>();
+export function apercuEnCache(url: string): Promise<Buffer> {
   const present = cache.get(url);
   if (present) return present;
-  const jpeg = await fabriquerApercu(url);
-  cache.set(url, jpeg);
+  const calcul = fabriquerApercu(url);
+  cache.set(url, calcul);
+  // Un échec n'est pas retenu : la prochaine demande réessaie
+  calcul.catch(() => cache.delete(url));
   if (cache.size > 40) cache.delete(cache.keys().next().value as string);
-  return jpeg;
+  return calcul;
+}
+
+/** Prépare l'aperçu en arrière-plan pendant l'envoi de la page (sans l'attendre). */
+export function preparerApercu(url: string): void {
+  if (photoTraitable(url)) apercuEnCache(url).catch(() => {});
 }

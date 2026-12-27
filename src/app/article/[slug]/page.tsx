@@ -16,7 +16,7 @@ import CompteurVue from "./CompteurVue";
 import { jetonVue } from "@/lib/server/vues";
 import { jetonCommentaire } from "@/lib/server/commentaires";
 import { SIGNATURE_STRUCTUREE, TELEPHONE_REDACTION } from "@/lib/signature";
-import { APERCU_HAUTEUR, APERCU_LARGEUR, versionPhoto } from "@/lib/server/apercu-partage";
+import { APERCU_HAUTEUR, APERCU_LARGEUR, preparerApercu, versionPhoto } from "@/lib/server/apercu-partage";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -38,7 +38,7 @@ function descriptionPartage(texte: string): string {
  *
  * Correctif du 2026-12-25 :
  *  - og:image / twitter:image pointent vers /apercu/<slug>.jpg : copie JPEG
- *    1200 × 900 de moins de 300 Ko fabriquée à partir de la VRAIE photo à la
+ *    1200 × 675 légère, fabriquée à partir de la VRAIE photo à la
  *    une (avant : le WebP d'origine, parfois > 300 Ko ou en portrait, que
  *    WhatsApp ignorait) ; dimensions et type déclarés ;
  *  - og:url, og:site_name et og:locale sont répétés ici : le bloc openGraph
@@ -51,6 +51,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const a = await articleParSlug(slug);
   if (!a) return { title: "Article introuvable" };
+  // L'image de partage est prête quand le robot de WhatsApp la demande, juste après la page
+  if (a.image && a.statut === "publie") preparerApercu(a.image);
   const description = descriptionPartage(a.meta_description || a.chapeau);
   const url = `/article/${a.slug}`;
   // Version de l'image = empreinte de la photo : nouvelle photo → nouvelle adresse → cache WhatsApp rafraîchi
