@@ -1,15 +1,15 @@
 // =====================================================================
 // Aperçu de partage (2026-12-25) — règles verrouillées :
-//  - image JPEG 1200 × 630, moins de 290 Ko, quelle que soit la photo
+//  - image JPEG 1200 × 900, moins de 290 Ko, quelle que soit la photo
 //    (paysage, portrait, panorama, photo très détaillée et lourde) ;
 //  - le serveur ne lit que les photos du site ou de son stockage Supabase
 //    (aucun téléchargement d'adresse tierce, aucune sortie de public/) ;
 //  - l'adresse de l'aperçu change quand la photo change (cache WhatsApp) ;
 //  - les balises de partage sont produites par le serveur (generateMetadata).
-// Révision du 2026-12-25 (photos trop petites dans la carte WhatsApp) :
-//  - photo verticale ou carrée : au moins 65 % de sa hauteur gardée, agrandie
-//    au maximum (bien plus large qu'une photo entière à 630 px de haut) ;
-//  - affiche / texte : jamais recadrée, montrée entière ;
+// Révision du 2026-12-27 (l'image doit remplir la carte WhatsApp) :
+//  - format 4:3 ; photo 4:3 montrée entière ;
+//  - photo verticale ou carrée : toute la largeur, sans bandes floues ;
+//  - affiche / texte : toute la largeur, à partir du haut (logo et titre) ;
 //  - la version de composition entre dans l'adresse (les robots redemandent).
 // =====================================================================
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,9 +22,7 @@ import {
   APERCU_POIDS_MAX,
   apercuDepuisOctets,
   fabriquerApercu,
-  PART_HAUTEUR_GARDEE,
   estVisuel,
-  fenetrePartage,
   mesurerImage,
   photoTraitable,
   slugApercuValide,
@@ -81,32 +79,32 @@ async function verifier(tampon: Buffer) {
 }
 
 describe("fabrication de l'image d'aperçu", () => {
-  it("paysage 4:3 (cas courant), WebP lourd → JPEG 1200 × 630 < 290 Ko", async () => {
+  it("paysage 4:3 (cas courant), WebP lourd → JPEG 1200 × 900 < 290 Ko", async () => {
     await verifier(await apercuDepuisOctets(await photo(1600, 1200)));
   }, 30000);
-  it("portrait 9:16 → JPEG 1200 × 630", async () => {
+  it("portrait 9:16 → JPEG 1200 × 900", async () => {
     await verifier(await apercuDepuisOctets(await photo(720, 1280, "jpeg")));
   }, 30000);
-  it("photo verticale 3:4 : bien plus large qu'entière (au moins 65 % de la hauteur gardée)", async () => {
-    const jpeg = await apercuDepuisOctets(await photoDouce(810, 1080));
-    await verifier(jpeg);
-    const xs = await colonnesVertes(jpeg);
-    const largeur = xs[xs.length - 1] - xs[0];
-    // Entière à 630 px de haut : 473 px. Attendu : 630 × 0,75 / 0,65 ≈ 727 px.
-    expect(largeur).toBeGreaterThan(700);
-    expect(largeur).toBeLessThan(760);
+  it("photo 4:3 : montrée entière ; photo verticale 3:4 : remplit toute la largeur", async () => {
+    for (const [l, h] of [[1600, 1200], [810, 1080]]) {
+      const jpeg = await apercuDepuisOctets(await photoDouce(l, h));
+      await verifier(jpeg);
+      const xs = await colonnesVertes(jpeg);
+      // Les deux bords de la photo touchent les deux bords de la carte
+      expect(xs[0]).toBeLessThan(6);
+      expect(xs[xs.length - 1]).toBeGreaterThan(APERCU_LARGEUR - 7);
+    }
   }, 30000);
-  it("affiche / texte verticale : jamais recadrée (haut rouge et bas bleu conservés)", async () => {
+  it("affiche / texte verticale : toute la largeur, à partir du haut (bandeau du titre conservé)", async () => {
     const source = await affiche();
     expect(estVisuel(await mesurerImage(source))).toBe(true);
     const jpeg = await apercuDepuisOctets(source);
     await verifier(jpeg);
     const { data, info } = await sharp(jpeg).raw().toBuffer({ resolveWithObject: true });
-    const px = (x: number, y: number) => { const i = (y * info.width + x) * info.channels; return [data[i], data[i + 1], data[i + 2]]; };
-    const [r1, g1, b1] = px(600, 20);   // haut de l'affiche : rouge
-    const [r2, g2, b2] = px(600, 610);  // bas de l'affiche : bleu
-    expect(r1 > 180 && g1 < 80 && b1 < 80).toBe(true);
-    expect(b2 > 180 && r2 < 80 && g2 < 80).toBe(true);
+    for (const x of [5, 600, 1194]) { // rouge du bord gauche au bord droit
+      const i = (20 * info.width + x) * info.channels;
+      expect(data[i] > 180 && data[i + 1] < 80 && data[i + 2] < 80).toBe(true);
+    }
   }, 30000);
   it("panorama 4:1 et petite photo (agrandie sans déformation)", async () => {
     await verifier(await apercuDepuisOctets(await photo(2000, 500, "png")));
@@ -148,14 +146,7 @@ describe("adresses d'articles", () => {
   });
 });
 
-describe("règle de cadrage du partage", () => {
-  it("partie gardée : la plus large possible, jamais moins de 65 % de la hauteur", () => {
-    expect(PART_HAUTEUR_GARDEE).toBe(0.65);
-    expect(fenetrePartage(0.75)).toBeCloseTo(0.75 / 0.65, 5);   // groupe vertical
-    expect(fenetrePartage(9 / 16)).toBeCloseTo(9 / 16 / 0.65, 5);
-    expect(fenetrePartage(1.25)).toBeCloseTo(1200 / 630, 5);      // presque carré : carte pleine
-    for (const r of [0.5, 0.6, 0.75, 0.9, 1, 1.1]) expect(r / fenetrePartage(r)).toBeGreaterThanOrEqual(0.65 - 1e-9);
-  });
+describe("photo ou visuel", () => {
   it("une photo douce n'est pas prise pour un visuel", async () => {
     expect(estVisuel(await mesurerImage(await photoDouce(810, 1080)))).toBe(false);
   }, 30000);

@@ -38,7 +38,7 @@ function descriptionPartage(texte: string): string {
  *
  * Correctif du 2026-12-25 :
  *  - og:image / twitter:image pointent vers /apercu/<slug>.jpg : copie JPEG
- *    1200 × 630 de moins de 300 Ko fabriquée à partir de la VRAIE photo à la
+ *    1200 × 900 de moins de 300 Ko fabriquée à partir de la VRAIE photo à la
  *    une (avant : le WebP d'origine, parfois > 300 Ko ou en portrait, que
  *    WhatsApp ignorait) ; dimensions et type déclarés ;
  *  - og:url, og:site_name et og:locale sont répétés ici : le bloc openGraph
