@@ -19,7 +19,7 @@ import { jetonVue } from "@/lib/server/vues";
 import { jetonCommentaire } from "@/lib/server/commentaires";
 import { SIGNATURE_STRUCTUREE, TELEPHONE_REDACTION } from "@/lib/signature";
 import { APERCU_HAUTEUR, APERCU_LARGEUR, photoTraitable, versionPhoto } from "@/lib/server/apercu-partage";
-import { CARTE_HAUTEUR, CARTE_LARGEUR, carteEnCache, horizontaleEnCache, robotApercu, robotHorizontal, versionCarte } from "@/lib/server/carte-partage";
+import { horizontaleEnCache, PHOTO_HAUTEUR, PHOTO_LARGEUR, photoEnCache, robotApercu, robotHorizontal, versionCarte, versionPhotoPartage } from "@/lib/server/carte-partage";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -47,9 +47,9 @@ function descriptionPartage(texte: string): string {
  *  - og:url, og:site_name et og:locale sont répétés ici : le bloc openGraph
  *    d'une page REMPLACE celui du layout (Next.js ne fusionne pas), ils
  *    disparaissaient donc des articles ;
- *  - depuis le 2026-12-27, og:image est la carte VERTICALE 1200 × 1500
- *    (<slug>.vertical.jpg), sauf pour WhatsApp, Facebook et LinkedIn, qui la
- *    réduisent ou la recadrent : eux et X gardent la version 1200 × 630 ;
+ *  - depuis le 2026-12-27, og:image est la photo seule en 4:3, 1200 × 900
+ *    (<slug>.photo.jpg), que WhatsApp affiche en grand ; Facebook, LinkedIn et
+ *    X, dont le cadre est horizontal, gardent la version 1200 × 630 ;
  *  - la photo à la une reste la seule image d'aperçu, même si l'article a
  *    2 à 4 photos (la galerie du corps n'est pas utilisée).
  */
@@ -67,22 +67,20 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     type: "image/jpeg",
     alt: a.image_alt && a.image_alt.length >= 8 ? a.image_alt : a.titre,
   };
-  const carte = {
-    url: `/apercu/${a.slug}.vertical.jpg?v=${versionCarte(a)}`,
-    width: CARTE_LARGEUR,
-    height: CARTE_HAUTEUR,
-    type: "image/jpeg",
-    alt: a.titre,
-  };
+  // Photo seule en 4:3, affichée en grand par WhatsApp (sans photo : bannière horizontale)
+  const photo43 = a.image && photoTraitable(a.image) ? a.image : null;
+  const photo = photo43
+    ? { ...image, url: `/apercu/${a.slug}.photo.jpg?v=${versionPhotoPartage(photo43)}`, width: PHOTO_LARGEUR, height: PHOTO_HAUTEUR }
+    : image;
   const agent = (await headers()).get("user-agent") ?? "";
-  // Robot : l'image qu'il va demander se prépare pendant l'envoi de la page.
-  // Lecteur : les deux images, après l'envoi, pour être prêtes s'il partage.
-  const horizontale = async () => {
-    if (a.image && photoTraitable(a.image)) await horizontaleEnCache(a.slug, a.image);
-  };
-  const preparer = (...images: Promise<unknown>[]) => Promise.allSettled(images).then(() => {});
-  if (robotApercu(agent)) void preparer(robotHorizontal(agent) ? horizontale() : carteEnCache(a.slug, a));
-  else after(() => preparer(horizontale(), carteEnCache(a.slug, a)));
+  const horizontal = robotHorizontal(agent);
+  if (photo43) {
+    // Robot : l'image qu'il va demander se prépare pendant l'envoi de la page.
+    // Lecteur : après l'envoi, pour qu'elle soit prête s'il partage le lien.
+    const preparer = () => (horizontal ? horizontaleEnCache(a.slug, photo43) : photoEnCache(a.slug, photo43)).then(() => {}, () => {});
+    if (robotApercu(agent)) void preparer();
+    else after(preparer);
+  }
   return {
     title: a.titre,
     description,
@@ -95,7 +93,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       locale: "fr_FR",
       type: "article",
       publishedTime: a.publie_le,
-      images: [robotHorizontal(agent) ? image : carte],
+      images: [horizontal ? image : photo],
     },
     twitter: {
       card: "summary_large_image",

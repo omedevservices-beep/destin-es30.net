@@ -16,6 +16,7 @@ import {
   carteEnCache,
   composerCarte,
   hauteurPhoto,
+  photoDepuisOctets,
   limiter,
   robotHorizontal,
   robotApercu,
@@ -86,6 +87,21 @@ describe("composition de la carte", () => {
   });
 });
 
+describe("photo 4:3 pour l'aperçu d'un lien", () => {
+  it("1200 × 900, pleine image : 4:3 entière, verticale sans bandes", async () => {
+    for (const [l, h] of [[1600, 1200], [900, 1600], [2000, 1000]]) {
+      const jpeg = await photoDepuisOctets(await photoBordee(l, h));
+      const { data, info } = await sharp(jpeg).raw().toBuffer({ resolveWithObject: true });
+      expect([info.width, info.height]).toEqual([1200, 900]);
+      expect(jpeg.length).toBeLessThanOrEqual(APERCU_POIDS_MAX);
+      const px = (x: number, y: number) => Array.from(data.subarray((y * 1200 + x) * 3, (y * 1200 + x) * 3 + 3));
+      const bords = l / h <= 4 / 3 ? [px(6, 450), px(1193, 450)] : [px(600, 6), px(600, 893)];
+      expect(bords.every(vert)).toBe(true);
+      if (l / h === 4 / 3) expect([px(600, 6), px(600, 893)].every(vert)).toBe(true);
+    }
+  });
+});
+
 describe("texte et version", () => {
   it("lettres stylées normalisées, émojis retirés, accents gardés", () => {
     expect(texteCarte("𝐊𝐢𝐤𝐰𝐢𝐭 : l’œuvre  à Bagata 👇")).toBe("Kikwit : l’œuvre à Bagata");
@@ -104,16 +120,16 @@ describe("texte et version", () => {
 });
 
 describe("choix de l'image selon la plateforme", () => {
-  it("WhatsApp, Facebook et LinkedIn : horizontale ; Telegram et les autres : verticale", () => {
-    for (const a of ["WhatsApp/2.23.20.0", "facebookexternalhit/1.1", "LinkedInBot/1.0"]) expect(robotHorizontal(a)).toBe(true);
-    for (const a of ["TelegramBot (like TwitterBot)", "Mozilla/5.0", ""]) expect(robotHorizontal(a)).toBe(false);
+  it("Facebook, LinkedIn et X : horizontale ; WhatsApp, Telegram et les autres : photo 4:3", () => {
+    for (const a of ["facebookexternalhit/1.1", "LinkedInBot/1.0", "Twitterbot/1.0"]) expect(robotHorizontal(a)).toBe(true);
+    for (const a of ["WhatsApp/2.23.20.0", "TelegramBot (like TwitterBot)", "Mozilla/5.0", ""]) expect(robotHorizontal(a)).toBe(false);
     expect(robotApercu("WhatsApp/2.23.20.0") && robotApercu("TelegramBot")).toBe(true);
     expect(robotApercu("Mozilla/5.0")).toBe(false);
   });
-  it("la page déclare la carte verticale et garde la carte X horizontale", () => {
+  it("la page déclare la photo 4:3 et garde la carte X horizontale", () => {
     const src = readFileSync(path.resolve(__dirname, "../../src/app/article/[slug]/page.tsx"), "utf8");
-    expect(src).toMatch(/\.vertical\.jpg\?v=\$\{versionCarte\(a\)\}/);
-    expect(src).toMatch(/images: \[robotHorizontal\(agent\) \? image : carte\]/);
+    expect(src).toMatch(/\.photo\.jpg\?v=\$\{versionPhotoPartage\(photo43\)\}/);
+    expect(src).toMatch(/images: \[horizontal \? image : photo\]/);
     expect(src).toMatch(/images: \[\{ url: image\.url, alt: image\.alt \}\]/);
   });
 });

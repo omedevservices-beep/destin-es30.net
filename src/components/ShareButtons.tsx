@@ -33,7 +33,7 @@ export default function ShareButtons({ titre, visuel }: { titre: string; visuel:
     // compte de la rédaction (« via @MakwalaMul36005 »).
     { label: "X (Twitter)", cls: "btn-x", href: `https://x.com/intent/post?url=${u}&text=${t}&via=${COMPTE_X_REDACTION}` },
     { label: "LinkedIn", cls: "btn-li", href: `https://www.linkedin.com/sharing/share-offsite/?url=${u}` },
-    { label: "WhatsApp", cls: "btn-wa", href: `https://api.whatsapp.com/send?text=${u}` },
+    { label: "WhatsApp", cls: "btn-wa", href: `https://api.whatsapp.com/send?text=${t}%20${u}` },
     { label: "E-mail", cls: "btn-mail", href: `mailto:?subject=${t}&body=${u}` },
   ];
 
@@ -85,15 +85,6 @@ export default function ShareButtons({ titre, visuel }: { titre: string; visuel:
     }
   };
 
-  // WhatsApp sur téléphone : le visuel part en grande image avec le lien (l'aperçu
-  // d'un simple lien y est bien plus petit). Ailleurs, le bouton ouvre WhatsApp.
-  const versWhatsApp = (e: React.MouseEvent) => {
-    const essai = { files: [new File([""], NOM_VISUEL, { type: "image/jpeg" })] };
-    if (!window.matchMedia("(pointer: coarse)").matches || !navigator.canShare?.(essai)) return;
-    e.preventDefault();
-    void partagerVisuel();
-  };
-
   // Phoenix : copie le lien de l'article (sans bloquer l'ouverture de l'onglet,
   // assurée par le lien lui-même) puis prévient la rédaction qu'il est prêt.
   const versPhoenix = async () => {
@@ -120,7 +111,6 @@ export default function ShareButtons({ titre, visuel }: { titre: string; visuel:
           <a
             key={l.label}
             href={l.href}
-            onClick={l.cls === "btn-wa" ? versWhatsApp : undefined}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Partager sur ${l.label} (nouvel onglet)`}

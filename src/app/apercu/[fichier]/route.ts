@@ -8,12 +8,13 @@
 // relire l'image au lieu de garder l'ancienne en cache.
 //
 // GET /apercu/<slug>.vertical.jpg — carte verticale 1200 × 1500 (photo et
-// texte), voir src/lib/server/carte-partage.tsx. Un slug ne contient jamais
-// de point : les deux adresses ne peuvent pas se confondre.
+// texte) ; GET /apercu/<slug>.photo.jpg — photo seule 4:3 (aperçu WhatsApp) :
+// voir src/lib/server/carte-partage.tsx. Un slug ne contient jamais
+// de point : les adresses ne peuvent pas se confondre.
 // =====================================================================
 import { articleParSlug } from "@/lib/server/contenu";
 import { photoTraitable, slugApercuValide } from "@/lib/server/apercu-partage";
-import { carteEnCache, horizontaleEnCache } from "@/lib/server/carte-partage";
+import { carteEnCache, horizontaleEnCache, photoEnCache } from "@/lib/server/carte-partage";
 
 export const runtime = "nodejs";
 
@@ -37,7 +38,8 @@ const reponseJpeg = (jpeg: Buffer, cache: string) =>
 export async function GET(requete: Request, { params }: { params: Promise<{ fichier: string }> }) {
   const { fichier } = await params;
   const vertical = fichier.endsWith(".vertical.jpg");
-  const slug = fichier.endsWith(".jpg") ? fichier.slice(0, vertical ? -13 : -4) : "";
+  const photo43 = fichier.endsWith(".photo.jpg");
+  const slug = fichier.endsWith(".jpg") ? fichier.slice(0, vertical ? -13 : photo43 ? -10 : -4) : "";
   if (!slugApercuValide(slug)) return new Response("Introuvable", { status: 404 });
 
   const article = await articleParSlug(slug);
@@ -57,7 +59,7 @@ export async function GET(requete: Request, { params }: { params: Promise<{ fich
   if (!photoTraitable(photo)) return Response.redirect(photo, 302);
 
   try {
-    const jpeg = await horizontaleEnCache(slug, photo);
+    const jpeg = await (photo43 && article.image ? photoEnCache(slug, photo) : horizontaleEnCache(slug, photo));
     return reponseJpeg(jpeg, CACHE_LONG);
   } catch {
     // Photo source illisible : le partage garde au moins la photo d'origine

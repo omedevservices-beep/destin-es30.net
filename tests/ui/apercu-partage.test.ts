@@ -176,6 +176,6 @@ describe("balises de partage", () => {
     expect(src).toMatch(/type: "image\/jpeg"/);
     expect(src).toMatch(/siteName: "DESTINÉES30\.NET"/);
     expect(src).toMatch(/card: "summary_large_image"/);
-    expect(src).toMatch(/openGraph: \{[\s\S]*?url,[\s\S]*?images: \[robotHorizontal\(agent\) \? image : carte\]/);
+    expect(src).toMatch(/openGraph: \{[\s\S]*?url,[\s\S]*?images: \[horizontal \? image : photo\]/);
   });
 });

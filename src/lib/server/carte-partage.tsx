@@ -83,13 +83,13 @@ const MARGE_TETE = 0.05;
 
 type Pixels = { data: Buffer; info: OutputInfo };
 
-/** Photo cadrée à la largeur de la carte (pixels bruts). */
-async function cadrerPhoto(source: Buffer): Promise<Pixels> {
+/** Photo cadrée à la largeur de la carte (pixels bruts), à la hauteur voulue ou selon ses proportions. */
+async function cadrerPhoto(source: Buffer, hauteurVoulue?: number): Promise<Pixels> {
   const meta = await sharp(source, { failOn: "error", limitInputPixels: 60_000_000 }).metadata();
   const largeur = meta.autoOrient?.width ?? meta.width ?? 0;
   const hauteur = meta.autoOrient?.height ?? meta.height ?? 0;
   if (!largeur || !hauteur) throw new Error("photo illisible");
-  const zone = hauteurPhoto(largeur / hauteur);
+  const zone = hauteurVoulue ?? hauteurPhoto(largeur / hauteur);
   let image = sharp(source).rotate();
   const gardee = Math.max(1, Math.round((largeur * zone) / CARTE_LARGEUR));
   if (gardee < hauteur) {
@@ -265,13 +265,31 @@ export async function horizontaleEnCache(slug: string, photo: string): Promise<B
   return jpeg;
 }
 
+/** Photo de partage 4:3, donnée à WhatsApp pour l'aperçu d'un lien. */
+export const PHOTO_LARGEUR = 1200;
+export const PHOTO_HAUTEUR = 900;
+/** À changer quand le cadrage 4:3 change (nouvelle adresse, nouvel aperçu). */
+const VERSION_PHOTO = "1";
+export const versionPhotoPartage = (photo: string) => versionPhoto(`4x3-${VERSION_PHOTO}|${photo}`);
+
+/** Photo seule en 4:3 : pleine image, sans texte, ni flou, ni bande. */
+export async function photoDepuisOctets(source: Buffer): Promise<Buffer> {
+  const { data, info } = await cadrerPhoto(source, PHOTO_HAUTEUR);
+  return encoderJpeg(sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }));
+}
+
+export async function photoEnCache(slug: string, photo: string): Promise<Buffer> {
+  const { jpeg } = await enCache(`${slug}-p-${versionPhotoPartage(photo)}`, async () => ({ jpeg: await photoDepuisOctets(await lireSource(photo)), complete: true }));
+  return jpeg;
+}
+
 /**
- * Image donnée pour l'aperçu d'un LIEN. WhatsApp réduit une image verticale à
- * une petite vignette carrée illisible (constaté le 2026-12-27) ; Facebook,
- * Messenger et LinkedIn la recadrent. Ces robots reçoivent la photo seule, à
- * l'horizontale ; les autres (Telegram…) reçoivent la carte verticale. La carte
- * part aussi comme une vraie image avec les boutons de partage.
+ * Image donnée pour l'aperçu d'un LIEN (l'application écrit elle-même le titre
+ * et l'extrait dessous) :
+ *  - Facebook, Messenger, LinkedIn : cadre horizontal, version 1200 × 630 ;
+ *  - WhatsApp, Telegram et les autres : photo 4:3, comme les liens de presse que
+ *    WhatsApp affiche en grand. Une image verticale y devient une vignette.
  */
-export const robotHorizontal = (agent: string) => /whatsapp|facebookexternalhit|facebot|meta-externalagent|linkedinbot/i.test(agent);
+export const robotHorizontal = (agent: string) => /facebookexternalhit|facebot|meta-externalagent|linkedinbot|twitterbot\/|^twitterbot/i.test(agent);
 /** Robots d'aperçu : ils demandent l'image juste après la page. */
-export const robotApercu = (agent: string) => robotHorizontal(agent) || /telegrambot|skypeuripreview|slackbot|discordbot/i.test(agent);
+export const robotApercu = (agent: string) => robotHorizontal(agent) || /whatsapp|telegrambot|skypeuripreview|slackbot|discordbot/i.test(agent);
