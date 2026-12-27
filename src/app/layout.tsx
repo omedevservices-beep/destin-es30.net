@@ -57,7 +57,10 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "DESTINÉES30.NET",
     locale: "fr_FR",
+    // Accueil et pages sans image propre : bannière du média
+    images: [{ url: "/Assets/partage-accueil.jpg", width: 1200, height: 630, type: "image/jpeg", alt: "DESTINÉES30.NET — Presse écrite en ligne" }],
   },
+  twitter: { card: "summary_large_image" },
 };
 
 const ENREGISTREMENT_SW = `if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});navigator.serviceWorker.addEventListener("message",function(e){if(e.data&&e.data.type==="ouvrir-article"&&e.data.url){window.location.assign(e.data.url)}})}`;

@@ -18,7 +18,7 @@ import {
   hauteurPhoto,
   limiter,
   robotHorizontal,
-  robotVertical,
+  robotApercu,
   texteCarte,
   versionCarte,
   type ContenuCarte,
@@ -104,10 +104,11 @@ describe("texte et version", () => {
 });
 
 describe("choix de l'image selon la plateforme", () => {
-  it("Facebook et LinkedIn : horizontale ; WhatsApp, Telegram et les autres : verticale", () => {
-    for (const a of ["facebookexternalhit/1.1", "LinkedInBot/1.0"]) expect(robotHorizontal(a)).toBe(true);
-    for (const a of ["WhatsApp/2.23.20.0", "TelegramBot (like TwitterBot)", "Mozilla/5.0", ""]) expect(robotHorizontal(a)).toBe(false);
-    expect(robotVertical("WhatsApp/2.23.20.0")).toBe(true);
+  it("WhatsApp, Facebook et LinkedIn : horizontale ; Telegram et les autres : verticale", () => {
+    for (const a of ["WhatsApp/2.23.20.0", "facebookexternalhit/1.1", "LinkedInBot/1.0"]) expect(robotHorizontal(a)).toBe(true);
+    for (const a of ["TelegramBot (like TwitterBot)", "Mozilla/5.0", ""]) expect(robotHorizontal(a)).toBe(false);
+    expect(robotApercu("WhatsApp/2.23.20.0") && robotApercu("TelegramBot")).toBe(true);
+    expect(robotApercu("Mozilla/5.0")).toBe(false);
   });
   it("la page déclare la carte verticale et garde la carte X horizontale", () => {
     const src = readFileSync(path.resolve(__dirname, "../../src/app/article/[slug]/page.tsx"), "utf8");

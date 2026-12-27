@@ -33,7 +33,7 @@ export default function ShareButtons({ titre, visuel }: { titre: string; visuel:
     // compte de la rédaction (« via @MakwalaMul36005 »).
     { label: "X (Twitter)", cls: "btn-x", href: `https://x.com/intent/post?url=${u}&text=${t}&via=${COMPTE_X_REDACTION}` },
     { label: "LinkedIn", cls: "btn-li", href: `https://www.linkedin.com/sharing/share-offsite/?url=${u}` },
-    { label: "WhatsApp", cls: "btn-wa", href: `https://api.whatsapp.com/send?text=${t}%20${u}` },
+    { label: "WhatsApp", cls: "btn-wa", href: `https://api.whatsapp.com/send?text=${u}` },
     { label: "E-mail", cls: "btn-mail", href: `mailto:?subject=${t}&body=${u}` },
   ];
 
@@ -48,8 +48,8 @@ export default function ShareButtons({ titre, visuel }: { titre: string; visuel:
     }
   };
 
-  // Visuel vertical : envoyé comme une vraie image, avec le titre et le lien en
-  // légende. L'application l'affiche donc en grand, contrairement à l'aperçu
+  // Visuel vertical : envoyé comme une vraie image, avec le lien seul en
+  // légende (le titre est déjà écrit sur l'image). L'application l'affiche donc en grand, contrairement à l'aperçu
   // d'un lien, dont elle choisit elle-même la taille. Sans partage de fichiers
   // (la plupart des ordinateurs), l'image est téléchargée.
   const fichier = useRef<File | null>(null);
@@ -63,7 +63,7 @@ export default function ShareButtons({ titre, visuel }: { titre: string; visuel:
         if (!reponse.ok) throw new Error("visuel indisponible");
         fichier.current = new File([await reponse.blob()], NOM_VISUEL, { type: "image/jpeg" });
       }
-      const donnees = { files: [fichier.current], text: `${titre}\n${url}` };
+      const donnees = { files: [fichier.current], text: url };
       if (navigator.canShare?.(donnees)) {
         await navigator.share(donnees);
       } else {
@@ -83,6 +83,15 @@ export default function ShareButtons({ titre, visuel }: { titre: string; visuel:
     } finally {
       setPreparation(false);
     }
+  };
+
+  // WhatsApp sur téléphone : le visuel part en grande image avec le lien (l'aperçu
+  // d'un simple lien y est bien plus petit). Ailleurs, le bouton ouvre WhatsApp.
+  const versWhatsApp = (e: React.MouseEvent) => {
+    const essai = { files: [new File([""], NOM_VISUEL, { type: "image/jpeg" })] };
+    if (!window.matchMedia("(pointer: coarse)").matches || !navigator.canShare?.(essai)) return;
+    e.preventDefault();
+    void partagerVisuel();
   };
 
   // Phoenix : copie le lien de l'article (sans bloquer l'ouverture de l'onglet,
@@ -111,6 +120,7 @@ export default function ShareButtons({ titre, visuel }: { titre: string; visuel:
           <a
             key={l.label}
             href={l.href}
+            onClick={l.cls === "btn-wa" ? versWhatsApp : undefined}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Partager sur ${l.label} (nouvel onglet)`}

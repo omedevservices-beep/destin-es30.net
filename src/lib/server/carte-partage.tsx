@@ -27,7 +27,7 @@ import { ImageResponse } from "next/og";
 import sharp, { type OutputInfo } from "sharp";
 import type { Article } from "../types";
 import { formatDateLongue } from "../utils";
-import { encoderJpeg, estVisuel, hautDuSujet, lireSource, mesurerImage, photoTraitable } from "./apercu-partage";
+import { encoderJpeg, estVisuel, fabriquerApercu, hautDuSujet, lireSource, mesurerImage, photoTraitable, versionPhoto } from "./apercu-partage";
 import { stoquerFichier, urlMedia } from "./storage";
 
 export const CARTE_LARGEUR = 1200;
@@ -231,12 +231,12 @@ function enregistrerCarte(cle: string, jpeg: Buffer): void {
   });
 }
 
-async function obtenirCarte(cle: string, a: ContenuCarte): Promise<Carte> {
+async function obtenirCarte(cle: string, fabriquer: () => Promise<Carte>): Promise<Carte> {
   const enregistree = await lireCarteEnregistree(cle);
   if (enregistree) return { jpeg: enregistree, complete: true };
   // Une seule fabrication à la fois : le petit serveur en ligne manque sinon de
   // mémoire et de processeur quand plusieurs articles sont demandés ensemble.
-  const calcul = file.then(() => fabriquerCarte(a));
+  const calcul = file.then(fabriquer);
   file = calcul.catch(() => {});
   const carte = await calcul;
   if (carte.complete) enregistrerCarte(cle, carte.jpeg);
@@ -247,23 +247,31 @@ let file: Promise<unknown> = Promise.resolve();
 // Cache mémoire (40 cartes, ~10 Mo). La promesse est gardée : des demandes
 // simultanées partagent un seul calcul. Un résultat incomplet n'est pas retenu.
 const cache = new Map<string, Promise<Carte>>();
-export function carteEnCache(slug: string, a: ContenuCarte): Promise<Carte> {
-  const cle = `${slug}-${versionCarte(a)}`;
+export const carteEnCache = (slug: string, a: ContenuCarte) => enCache(`${slug}-${versionCarte(a)}`, () => fabriquerCarte(a));
+
+function enCache(cle: string, fabriquer: () => Promise<Carte>): Promise<Carte> {
   const present = cache.get(cle);
   if (present) return present;
-  const calcul = obtenirCarte(cle, a);
+  const calcul = obtenirCarte(cle, fabriquer);
   cache.set(cle, calcul);
   calcul.then((c) => { if (!c.complete) cache.delete(cle); }, () => cache.delete(cle));
   if (cache.size > 40) cache.delete(cache.keys().next().value as string);
   return calcul;
 }
 
+/** Image horizontale 1200 × 630 de la photo : même enregistrement durable, même file. */
+export async function horizontaleEnCache(slug: string, photo: string): Promise<Buffer> {
+  const { jpeg } = await enCache(`${slug}-h-${versionPhoto(photo)}`, async () => ({ jpeg: await fabriquerApercu(photo), complete: true }));
+  return jpeg;
+}
+
 /**
- * Facebook, Messenger et LinkedIn affichent l'image d'un lien dans un cadre
- * horizontal (1,91:1) : la carte verticale y perdrait le haut de la photo et
- * une partie du texte. Ces robots reçoivent donc la version horizontale ; tous
- * les autres (WhatsApp, Telegram…) reçoivent la carte verticale.
+ * Image donnée pour l'aperçu d'un LIEN. WhatsApp réduit une image verticale à
+ * une petite vignette carrée illisible (constaté le 2026-12-27) ; Facebook,
+ * Messenger et LinkedIn la recadrent. Ces robots reçoivent la photo seule, à
+ * l'horizontale ; les autres (Telegram…) reçoivent la carte verticale. La carte
+ * part aussi comme une vraie image avec les boutons de partage.
  */
-export const robotHorizontal = (agent: string) => /facebookexternalhit|facebot|meta-externalagent|linkedinbot/i.test(agent);
-/** Robots qui demanderont la carte verticale juste après la page. */
-export const robotVertical = (agent: string) => /whatsapp|telegrambot|skypeuripreview|slackbot|discordbot/i.test(agent);
+export const robotHorizontal = (agent: string) => /whatsapp|facebookexternalhit|facebot|meta-externalagent|linkedinbot/i.test(agent);
+/** Robots d'aperçu : ils demandent l'image juste après la page. */
+export const robotApercu = (agent: string) => robotHorizontal(agent) || /telegrambot|skypeuripreview|slackbot|discordbot/i.test(agent);

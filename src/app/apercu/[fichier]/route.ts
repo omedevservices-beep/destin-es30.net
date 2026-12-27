@@ -12,8 +12,8 @@
 // de point : les deux adresses ne peuvent pas se confondre.
 // =====================================================================
 import { articleParSlug } from "@/lib/server/contenu";
-import { apercuEnCache, photoTraitable, slugApercuValide } from "@/lib/server/apercu-partage";
-import { carteEnCache } from "@/lib/server/carte-partage";
+import { photoTraitable, slugApercuValide } from "@/lib/server/apercu-partage";
+import { carteEnCache, horizontaleEnCache } from "@/lib/server/carte-partage";
 
 export const runtime = "nodejs";
 
@@ -57,7 +57,7 @@ export async function GET(requete: Request, { params }: { params: Promise<{ fich
   if (!photoTraitable(photo)) return Response.redirect(photo, 302);
 
   try {
-    const jpeg = await apercuEnCache(photo);
+    const jpeg = await horizontaleEnCache(slug, photo);
     return reponseJpeg(jpeg, CACHE_LONG);
   } catch {
     // Photo source illisible : le partage garde au moins la photo d'origine

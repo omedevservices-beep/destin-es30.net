@@ -280,17 +280,3 @@ export async function encoderJpeg(image: ReturnType<typeof sharp>): Promise<Buff
   }
   throw new Error("inaccessible");
 }
-
-// ---------------------------------------------------------------------
-// Petit cache mémoire : les robots d'aperçu redemandent souvent la même
-// image (plusieurs partages d'affilée). 40 aperçus au plus (~6 Mo).
-// ---------------------------------------------------------------------
-const cache = new Map<string, Buffer>();
-export async function apercuEnCache(url: string): Promise<Buffer> {
-  const present = cache.get(url);
-  if (present) return present;
-  const jpeg = await fabriquerApercu(url);
-  cache.set(url, jpeg);
-  if (cache.size > 40) cache.delete(cache.keys().next().value as string);
-  return jpeg;
-}
