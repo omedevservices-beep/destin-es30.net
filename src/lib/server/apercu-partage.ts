@@ -211,9 +211,11 @@ async function hautDuSujet(source: Buffer, largeur: number, hauteur: number, hau
   const hTotale = Math.max(1, Math.round(hauteur * echelle));
   const h = Math.max(1, Math.min(hTotale, Math.round(hauteurGardee * echelle)));
   // Deux étapes : sharp n'applique qu'un seul redimensionnement par chaîne
-  const reduite = await sharp(source).rotate().resize(l, hTotale, { fit: "fill" }).toBuffer();
-  const { info } = await sharp(reduite)
+  // (pixels bruts : réencoder en WebP à chaque étape prenait plusieurs secondes en ligne)
+  const reduite = await sharp(source).rotate().resize(l, hTotale, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  const { info } = await sharp(reduite.data, { raw: reduite.info })
     .resize(l, h, { fit: "cover", position: sharp.strategy.attention })
+    .raw()
     .toBuffer({ resolveWithObject: true });
   const offset = (info as { cropOffsetTop?: number }).cropOffsetTop;
   const centre = (offset === undefined ? (hTotale - h) / 2 : Math.abs(offset)) / echelle + hauteurGardee / 2;
@@ -231,9 +233,9 @@ export async function fabriquerApercu(url: string): Promise<Buffer> {
 /** Même traitement, à partir des octets de la photo (utilisé aussi par les tests). */
 export async function apercuDepuisOctets(source: Buffer): Promise<Buffer> {
   const image = await composer(source);
-  const pixels = await image.flatten({ background: "#011854" }).toBuffer();
+  const pixels = await image.flatten({ background: "#011854" }).raw().toBuffer({ resolveWithObject: true });
   for (const qualite of [80, 70, 60, 50, 40]) {
-    const jpeg = await sharp(pixels).jpeg({ quality: qualite }).toBuffer();
+    const jpeg = await sharp(pixels.data, { raw: pixels.info }).jpeg({ quality: qualite }).toBuffer();
     if (jpeg.length <= APERCU_POIDS_VISE || qualite === 40) return jpeg;
   }
   throw new Error("inaccessible");
