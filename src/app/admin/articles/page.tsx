@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { appelAPI, getSession } from "@/lib/client-api";
+import { chargerTousLesArticles } from "@/lib/articles-admin";
 import { STATUT_LABEL, estDirecteur, peutPublier, type ArticleListe } from "@/lib/store";
 import { supprimerArticle } from "@/lib/suppression-article";
 import { formatDate } from "@/lib/utils";
@@ -24,16 +25,21 @@ export default function ArticlesAdminPage() {
   const [articles, setArticles] = useState<ArticleListe[]>([]);
   const [pret, setPret] = useState(false);
   const toast = useToast();
+  const { show } = toast; // fonction stable (l’objet, lui, change à chaque message)
 
   const charger = useCallback(async () => {
-    // L'API borne schemaPagination.limite à50 ; 100 faisait échouer la liste admin en400.
-    const r = await appelAPI<{ articles: ArticleListe[] }>("/api/articles?limite=50", {}, false);
-    if (r.ok) setArticles(r.corps.articles);
+    const r = await chargerTousLesArticles();
+    if (r.ok) setArticles(r.articles);
+    else show(r.message);
     setPret(true);
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     setSessionState(getSession());
+    // Filtre demandé par le tableau de bord (« ?statut=brouillon »)
+    const demande = new URLSearchParams(window.location.search).get("statut");
+    const connu = FILTRES.find((f) => f.id === demande);
+    if (connu) setFiltre(connu.id);
     void charger();
   }, [charger]);
 

@@ -64,7 +64,7 @@ export default function DashboardPage() {
 
   const cartes = [
     { label: "Articles publiés", value: stats?.articles_publies, icon: "▤", tone: "text-marine bg-blue-50", href: "/admin/articles" },
-    { label: "Brouillons", value: stats?.brouillons, icon: "✎", tone: "text-amber-700 bg-amber-50", href: "/admin/articles" },
+    { label: "Brouillons", value: stats?.brouillons, icon: "✎", tone: "text-amber-700 bg-amber-50", href: "/admin/articles?statut=brouillon" },
     { label: "En relecture", value: stats?.en_relecture, icon: "◷", tone: "text-violet-700 bg-violet-50", href: "/admin/articles" },
     { label: "Commentaires en attente", value: stats?.commentaires_en_attente, icon: "◌", tone: "text-rose-700 bg-rose-50", href: "/admin/commentaires" },
     { label: "Abonnés aux alertes", value: stats?.abonnes_push, icon: "⌁", tone: "text-emerald-700 bg-emerald-50", href: "/admin/push" },
@@ -73,7 +73,7 @@ export default function DashboardPage() {
 
   const actions = [
     { title: "Rédiger un article", description: "Créer un nouveau contenu éditorial", href: "/admin/articles/nouveau", icon: "+", tone: "bg-[#fff0f1] text-brand" },
-    { title: "Gérer les brouillons", description: "Reprendre et finaliser un article", href: "/admin/articles", icon: "✎", tone: "bg-amber-50 text-amber-700" },
+    { title: "Gérer les brouillons", description: "Reprendre et finaliser un article", href: "/admin/articles?statut=brouillon", icon: "✎", tone: "bg-amber-50 text-amber-700" },
     { title: "Modérer les commentaires", description: "Consulter les échanges en attente", href: "/admin/commentaires", icon: "◌", tone: "bg-blue-50 text-marine" },
     { title: "Envoyer une notification", description: "Informer les lecteurs abonnés", href: "/admin/push", icon: "⌁", tone: "bg-emerald-50 text-emerald-700" },
   ];
